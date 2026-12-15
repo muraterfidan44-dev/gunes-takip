@@ -1,0 +1,533 @@
+<title>Güneş takip simülasyonu</title>
+<meta name="claude:search" content="Çift eksenli güneş takip sisteminin 3B simülasyonu. Samsun Atakum için seçilen tarih ve saatte güneşin ve ayın gökyüzündeki konumu hesaplanır, panel güneşe döner, gece-gündüz atmosferi ve bulutluluk değişir. Dışarıdan, etrafa bakış ve panel kamerası görünümleri, tarih, saat, hava durumu ve hızlandırma ayarları vardır; yanında simüle kamera görüntüsü ve açı değerleri bulunur. Solar tracker dijital ikizi, güneş yolu görselleştirmesi.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e8f2ec);--mute:light-dark(#5b6660,#93a69b);--line:light-dark(#e3e8e5,#1c2e24);--acc:#00a862;--soft:light-dark(#eafaf2,#0d2117);--card:light-dark(#f6f8f7,#0c1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+header{padding-block:22px 14px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
+h1{font:700 clamp(28px,4vw,44px)/1.05 "Space Grotesk",Inter,sans-serif;margin:0}
+header p{margin:4px 0 0;color:var(--mute)}
+.mode{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mode button{font:500 14px Inter,sans-serif;border:0;background:none;color:var(--ink);padding:0 16px;min-height:44px}
+.mode .on{background:var(--acc);color:#fff}.mode button:disabled{color:var(--mute);cursor:not-allowed}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding-bottom:28px}
+@media(max-width:920px){.app{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;height:clamp(400px,66vh,780px);border-radius:14px;overflow:hidden;background:#0b1020}
+#view{position:absolute;inset:0;touch-action:none}#view canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;left:14px;top:12px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}
+.hud b{display:block;font:700 clamp(30px,5vw,48px)/1 "Space Grotesk",sans-serif}
+.hud span{font-size:14px;opacity:.92}
+.glass{border:0;background:rgba(10,14,20,.55);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:500 13px Inter,sans-serif;min-height:40px;padding:0 13px;border-radius:9px}
+.glass.on{background:var(--acc)}
+.tr{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+.views{position:absolute;left:12px;bottom:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hint{margin-left:auto;color:#fff;font-size:12px;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+@media(max-width:560px){.hint{display:none}}
+.ctrl{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:10px 14px;align-items:center;margin-top:12px}
+@media(max-width:760px){.ctrl{grid-template-columns:1fr 1fr}.ctrl .sl{grid-column:1/-1;order:9}}
+.ctrl input,.ctrl select,.ctrl button{font:16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+.ctrl button.play{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600;min-width:110px}
+.sl{display:flex;align-items:center;gap:10px}.sl input{flex:1;accent-color:var(--acc);padding:0;border:0;background:none}
+.sl output{font:600 16px "Space Grotesk",sans-serif;width:52px;text-align:right}
+button,select,input{cursor:pointer}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sub{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px;align-items:center}
+.sub button{font:500 14px Inter,sans-serif;background:none;border:0;color:var(--acc);min-height:32px;padding:0}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font:500 17px/1.2 "Space Grotesk",sans-serif;margin:0 0 10px}
+#cam{width:100%;aspect-ratio:4/3;display:block;border-radius:8px;background:#050505}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:15px}
+dt{color:var(--mute)}dd{margin:0;font:600 15px "Space Grotesk",sans-serif;text-align:right}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.big div{background:var(--soft);border-radius:10px;padding:10px}
+.big small{display:block;color:var(--mute);font-size:13px}.big strong{font:700 24px/1.1 "Space Grotesk",sans-serif}
+.err strong{color:var(--acc)}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);min-height:32px}
+label.chk input{accent-color:var(--acc);width:18px;height:18px}
+</style>
+
+<header class="pad">
+  <div><h1>Güneş takip simülasyonu</h1><p>Samsun, Atakum · 41,33° K, 36,27° D · Türkiye saati (UTC+3)</p></div>
+  <div class="mode" role="group" aria-label="Çalışma modu"><button class="on" id="mSim">Simülasyon</button><button id="mLive" disabled title="ESP32 verisi bağlanınca açılacak">Canlı (ESP)</button></div>
+</header>
+
+<main class="app pad">
+  <section>
+    <div class="stage">
+      <div id="view" aria-label="3B sahne: panel ve gökyüzü"></div>
+      <div class="hud"><b id="hClock">10:00</b><span id="hDate">15 Aralık 2026</span> · <span id="hPhase">Gündüz</span> · <span id="hWx">Açık</span></div>
+      <div class="tr"><button class="glass" id="aimSun">Güneşe bak</button><button class="glass" id="camReset">Sıfırla</button></div>
+      <div class="views" role="group" aria-label="Görünüm">
+        <button class="glass on" data-v="orbit">Dışarıdan</button>
+        <button class="glass" data-v="look">Etrafa bak</button>
+        <button class="glass" data-v="panel">Panel kamerası</button>
+        <span class="hint" id="hint">Sürükle: döndür · Sağ tık: kaydır · Tekerlek: yakınlaş</span>
+      </div>
+    </div>
+    <div class="ctrl">
+      <button class="play" id="play">Duraklat</button>
+      <input type="date" id="date" aria-label="Tarih">
+      <div class="sl"><input type="range" id="time" min="0" max="1439" step="1" aria-label="Saat"><output id="tOut">10:00</output></div>
+      <select id="speed" aria-label="Hız">
+        <option value="1">1× gerçek</option><option value="60">60×</option><option value="300">300×</option><option value="900" selected>900× (15 dk/sn)</option><option value="3600">3600× (1 sa/sn)</option>
+      </select>
+      <select id="wx" aria-label="Hava durumu">
+        <option value="0">Açık</option><option value="0.25">Az bulutlu</option><option value="0.5">Parçalı bulutlu</option><option value="0.75">Çok bulutlu</option><option value="1">Kapalı</option>
+      </select>
+    </div>
+    <div class="sub">
+      <label class="chk"><input type="checkbox" id="path" checked>Güneş yolu</label>
+      <label class="chk"><input type="checkbox" id="lamp" checked>Gece aydınlatması</label>
+      <button id="now">Şu anki zamana git</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Kamera görüntüsü</h2>
+      <canvas id="cam" width="320" height="240"></canvas>
+      <p class="note" id="camNote">Simülasyon: kaynakçı camı arkasından güneş. Canlı modda ESP32-CAM akışı burada görünecek.</p>
+    </div>
+    <div class="card">
+      <h2>Konum</h2>
+      <div class="big"><div><small>Güneş yüksekliği</small><strong id="sEl">–</strong></div><div class="err"><small>Takip hatası</small><strong id="tErr">–</strong></div></div>
+      <dl>
+        <dt>Güneş azimutu</dt><dd id="sAz">–</dd>
+        <dt>Panel azimutu</dt><dd id="pAz">–</dd>
+        <dt>Panel eğimi</dt><dd id="pTilt">–</dd>
+        <dt>Takip kaynağı</dt><dd id="src">–</dd>
+        <dt>Motor durumu</dt><dd id="mState">–</dd>
+        <dt>Tahmini ışınım</dt><dd id="irr">–</dd>
+        <dt>Gün doğumu</dt><dd id="rise">–</dd>
+        <dt>Gün batımı</dt><dd id="set">–</dd>
+        <dt>Gün uzunluğu</dt><dd id="len">–</dd>
+        <dt>Ay</dt><dd id="moon">–</dd>
+      </dl>
+    </div>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script>
+{
+const LAT=41.333,LON=36.27,TZ=3;
+const $=id=>document.getElementById(id);
+const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),S=Math.sin,C=Math.cos;
+const fmt=v=>v.toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})+'°';
+const hm=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const yon=a=>['K','KD','D','GD','G','GB','B','KB'][Math.round(a/45)%8];
+
+// --- Astronomi (NOAA / Meeus düşük doğruluk) ---
+function horiz(ra,dec,n){const gmst=(18.697374558+24.06570982441908*n)%24,H=rad(gmst*15+LON)-ra,la=rad(LAT);
+  let el=deg(Math.asin(S(la)*S(dec)+C(la)*C(dec)*C(H)));const az=deg(Math.atan2(-S(H)*C(dec),S(dec)*C(la)-C(dec)*S(la)*C(H)));
+  if(el>-1)el+=1.02/Math.tan(rad(el+10.3/(el+5.11)))/60;return{az:(az+360)%360,el}}
+function astro(ms){
+  const n=ms/864e5+2440587.5-2451545,eps=rad(23.439-4e-7*n);
+  const g=rad((357.528+0.9856003*n)%360),lamS=rad((280.46+0.9856474*n)%360+1.915*S(g)+0.02*S(2*g));
+  const sun=horiz(Math.atan2(C(eps)*S(lamS),C(lamS)),Math.asin(S(eps)*S(lamS)),n);
+  const L=rad(218.316+13.176396*n),Mm=rad(134.963+13.064993*n),F=rad(93.272+13.22935*n);
+  const lon=L+rad(6.289)*S(Mm),lat=rad(5.128)*S(F);
+  const moon=horiz(Math.atan2(S(lon)*C(eps)-Math.tan(lat)*S(eps),C(lon)),Math.asin(S(lat)*C(eps)+C(lat)*S(eps)*S(lon)),n);
+  const E=Math.acos(C(lat)*C(lon-lamS));moon.k=(1-C(E))/2;moon.wax=((deg(lon-lamS)%360)+360)%360<180;
+  return{sun,moon}}
+const sunPos=ms=>astro(ms).sun;
+const msFor=(ds,min)=>{const[y,m,d]=ds.split('-').map(Number);return Date.UTC(y,m-1,d)+(min-TZ*60)*6e4};
+const dirOf=(az,el)=>new THREE.Vector3(S(rad(az))*C(rad(el)),S(rad(el)),-C(rad(az))*C(rad(el)));
+
+// --- Durum ---
+const nowTR=()=>{const t=new Date(Date.now()+TZ*36e5);return{d:t.toISOString().slice(0,10),m:t.getUTCHours()*60+t.getUTCMinutes()+t.getUTCSeconds()/60}};
+const st={date:nowTR().d,min:600,play:true,speed:900,az:120,tilt:60,mvA:false,mvT:false,cover:0,view:'orbit'};
+
+// --- Sahne ---
+const view=$('view');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xbcd3e6,150,1100);
+const cam=new THREE.PerspectiveCamera(50,1,0.03,20000);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.62;ctl.minDistance=0.6;ctl.maxDistance=120;
+const homeOrbit=()=>{cam.position.set(2.6,1.7,2.9);ctl.target.set(0,1.05,0);ctl.update()};homeOrbit();
+new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}).observe(view);
+
+let sky=null;
+if(THREE.Sky){sky=new THREE.Sky();sky.scale.setScalar(10000);scene.add(sky);
+  const u=sky.material.uniforms;u.turbidity.value=5;u.rayleigh.value=1.4;u.mieCoefficient.value=0.004;u.mieDirectionalG.value=0.75;}
+
+const hemi=new THREE.HemisphereLight(0xcfe3ff,0x3a5a2a,0.6);scene.add(hemi);
+const sunL=new THREE.DirectionalLight(0xfff1dd,1.4);sunL.castShadow=true;
+Object.assign(sunL.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:80});sunL.shadow.mapSize.set(2048,2048);sunL.shadow.bias=-0.0004;
+scene.add(sunL,sunL.target);
+const moonL=new THREE.DirectionalLight(0xaabfff,0);scene.add(moonL,moonL.target);
+
+// --- Dokular ---
+const cnv=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c};
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const grassTex=new THREE.CanvasTexture(cnv(256,256,(x,w,h)=>{x.fillStyle='#6c8f4a';x.fillRect(0,0,w,h);
+  for(let i=0;i<5000;i++){const l=35+rnd()*25;x.fillStyle=`hsl(${80+rnd()*30},${35+rnd()*20}%,${l}%)`;x.fillRect(rnd()*w,rnd()*h,1+rnd()*2,2+rnd()*4)}}));
+grassTex.wrapS=grassTex.wrapT=THREE.RepeatWrapping;grassTex.repeat.set(420,420);grassTex.encoding=THREE.sRGBEncoding;grassTex.anisotropy=8;
+const puff=new THREE.CanvasTexture(cnv(128,128,(x)=>{for(let i=0;i<14;i++){const px=30+rnd()*68,py=40+rnd()*48,r=18+rnd()*26,g=x.createRadialGradient(px,py,0,px,py,r);
+  g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,7);x.fill()}}));
+
+// --- Arazi: düz çayır, güneyde tepeler, kuzeyde kumsal ve Karadeniz ---
+const lin=h=>new THREE.Color(h).convertSRGBToLinear();
+const H=(x,z)=>{const r=Math.hypot(x,z);if(z<-175)return -1.5;if(z<-150)return -1.5*(-150-z)/25;const s=clamp((r-70)/230,0,1),ss=z>0?1.6:1;return s*s*ss*(7*S(x*0.013)+5*C(z*0.017)+3*S((x+z)*0.031)+8)};
+const gGeo=new THREE.PlaneGeometry(2000,2000,220,220);gGeo.rotateX(-Math.PI/2);
+const gp=gGeo.attributes.position,gc=[];
+for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getZ(i),y=H(x,z);gp.setY(i,y);
+  const v=0.8+0.2*S(x*0.05)*C(z*0.043)+0.06*S(x*0.31+z*0.27),dry=clamp(y/22,0,0.35);
+  if(z<-148){const s=clamp((-148-z)/8,0,1);gc.push(1+s*0.9,1+s*0.45,0.85+s*0.2)}else gc.push(v*(0.92+dry),v*(1-dry*0.25),v*0.82)}
+gGeo.setAttribute('color',new THREE.Float32BufferAttribute(gc,3));gGeo.computeVertexNormals();
+const ground=new THREE.Mesh(gGeo,new THREE.MeshLambertMaterial({map:grassTex,vertexColors:true}));ground.receiveShadow=true;scene.add(ground);
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(3000,1000,1,1),new THREE.MeshPhongMaterial({color:0x2a5d78,shininess:140,specular:0xaaccee}));
+sea.rotation.x=-Math.PI/2;sea.position.set(0,-0.6,-700);scene.add(sea);
+const mtn=new THREE.MeshLambertMaterial({color:0x4d6a46,flatShading:true});
+for(let i=0;i<16;i++){const a=rad(100+i*10+rnd()*6),r=900+rnd()*250,g=new THREE.ConeGeometry(180+rnd()*160,90+rnd()*120,10,3);
+  const p=g.attributes.position;for(let j=0;j<p.count;j++){const y=p.getY(j);if(y<40){p.setX(j,p.getX(j)*(1+0.15*S(j*1.7)));p.setZ(j,p.getZ(j)*(1+0.15*C(j*2.3)))}}g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mtn);m.position.set(S(a)*r,25,-C(a)*r);scene.add(m)}
+
+// --- Bitki şablonları (gürültülü, renk geçişli düşük poligon) ---
+const nz=(x,y,z)=>S(x*13.1+y*7.7)*C(z*11.3+x*5.1)+0.5*S(y*23.7+z*17.9);
+function bake(parts){const pos=[],cl=[];
+  parts.forEach(p=>{const g=p.g.index?p.g.toNonIndexed():p.g,a=g.attributes.position;
+    for(let i=0;i<a.count;i++){let x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+      if(p.j){const n=nz(x,y,z)*p.j,d=Math.hypot(x-(p.c?p.c[0]:0),z-(p.c?p.c[2]:0))||1;x+=n*(x-(p.c?p.c[0]:0))/d;z+=n*(z-(p.c?p.c[2]:0))/d;y+=nz(z,x,y)*p.j*0.5}
+      pos.push(x,y,z);const t=p.lo!==undefined?clamp((y-p.lo)/(p.hi-p.lo),0,1):0,c=p.a.clone().lerp(p.b||p.a,t).multiplyScalar(0.92+0.16*(nz(y,z,x)*0.5+0.5));cl.push(c.r,c.g,c.b)}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cl,3));g.computeVertexNormals();return g}
+const bark=lin(0x4a3526),bark2=lin(0x6b5440);
+const at=(g,x,y,z)=>g.translate(x,y,z);
+// çam
+const pineParts=[{g:at(new THREE.CylinderGeometry(0.025,0.045,0.32,7),0,0.16,0),a:bark}];
+for(let i=0;i<5;i++){const r=0.3-0.05*i,h=0.34-0.025*i,y=0.2+i*0.15+h/2;pineParts.push({g:at(new THREE.ConeGeometry(r,h,11,2),0,y,0),c:[0,y,0],j:0.03,a:lin(0x173520),b:lin(0x3a6a34),lo:y-h/2,hi:y+h/2})}
+const pineGeo=bake(pineParts);
+// yayvan yapraklı (meşe/çınar benzeri)
+const broadParts=[{g:at(new THREE.CylinderGeometry(0.035,0.06,0.52,7),0,0.26,0),a:bark}];
+[[0.6,0.08],[-0.55,-0.07],[0.2,0.02]].forEach(([r,x])=>{const b=new THREE.CylinderGeometry(0.012,0.022,0.28,5);b.rotateZ(r);broadParts.push({g:at(b,x,0.5,0),a:bark})});
+[[0,0.72,0,0.25],[0.17,0.62,0.05,0.19],[-0.16,0.64,-0.04,0.2],[0.05,0.84,-0.1,0.18],[-0.07,0.82,0.12,0.18],[0.12,0.57,-0.15,0.16],[-0.11,0.55,0.14,0.16],[0.2,0.75,0.12,0.14],[-0.2,0.76,-0.12,0.14]].forEach(([x,y,z,r])=>
+  broadParts.push({g:at(new THREE.IcosahedronGeometry(r,1),x,y,z),c:[x,y,z],j:0.045,a:lin(0x24431a),b:lin(0x5b8a33),lo:0.4,hi:1}));
+const broadGeo=bake(broadParts);
+// servi
+const cypGeo=bake([{g:at(new THREE.CylinderGeometry(0.02,0.03,0.14,6),0,0.07,0),a:bark},{g:at(new THREE.IcosahedronGeometry(1,2).scale(0.1,0.46,0.1),0,0.54,0),j:0.012,a:lin(0x142c18),b:lin(0x2c5228),lo:0.1,hi:1}]);
+// huş (açık gövdeli)
+const birchParts=[{g:at(new THREE.CylinderGeometry(0.02,0.032,0.7,7),0,0.35,0),a:lin(0xd9d4c8)}];
+[[0,0.78,0,0.17],[0.08,0.62,0.04,0.14],[-0.08,0.66,-0.05,0.14],[0.02,0.92,0.03,0.12],[-0.05,0.52,0.06,0.11]].forEach(([x,y,z,r])=>birchParts.push({g:at(new THREE.IcosahedronGeometry(r,1),x,y,z),c:[x,y,z],j:0.03,a:lin(0x4f7a2c),b:lin(0x9cb850),lo:0.45,hi:1}));
+const birchGeo=bake(birchParts);
+// çalı
+const bushGeo=bake([[0,0.3,0,0.36],[0.28,0.22,0.1,0.27],[-0.25,0.24,-0.08,0.28],[0.05,0.2,0.3,0.24]].map(([x,y,z,r])=>({g:at(new THREE.IcosahedronGeometry(r,1),x,y,z),c:[x,y,z],j:0.05,a:lin(0x203d18),b:lin(0x4d7a2a),lo:0,hi:0.6})));
+// çim yaprağı
+const bl=[];for(let i=0;i<5;i++){const g=new THREE.BufferGeometry(),a=i*1.26,w=0.025,h=0.22+0.1*S(i*2.1),lx=S(a)*0.05,lz=C(a)*0.05;
+  g.setAttribute('position',new THREE.Float32BufferAttribute([-w*C(a),0,w*S(a),w*C(a),0,-w*S(a),lx,h,lz],3));bl.push({g,a:lin(0x2d4a1c),b:lin(0x8db04f),lo:0,hi:0.3})}
+const bladeGeo=bake(bl);
+
+const leafMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});
+const pathZone=(x,z)=>z>5&&z<95&&Math.abs(x-pathX(z))<4;
+function pathX(z){return 2.5*S(z*0.08)-0.06*z}
+function scatter(geo,n,rMin,rMax,sMin,sMax,opt={}){
+  const im=new THREE.InstancedMesh(geo,opt.mat||leafMat,n);let k=0,tries=0;
+  while(k<n&&tries++<n*50){const a=rnd()*Math.PI*2,r=rMin+Math.pow(rnd(),opt.p||0.75)*(rMax-rMin),x=C(a)*r,z=S(a)*r;
+    if(z<(opt.zMin??-140)||pathZone(x,z))continue;if(opt.clump&&nz(x*0.02,0,z*0.02)<opt.clump)continue;
+    const s=sMin+rnd()*(sMax-sMin);m4.compose(V(x,H(x,z)-0.02*s,z),new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd()-0.5)*(opt.lean||0.06),rnd()*6.28,(rnd()-0.5)*(opt.lean||0.06))),V(s*(0.85+rnd()*0.3),s,s*(0.85+rnd()*0.3)));
+    im.setMatrixAt(k,m4);im.setColorAt(k,col.setRGB(0.85+rnd()*0.3,0.85+rnd()*0.3,0.8+rnd()*0.25));k++}
+  im.count=k;im.castShadow=!opt.noShadow;scene.add(im);return im}
+const q=new THREE.Quaternion(),m4=new THREE.Matrix4(),col=new THREE.Color(),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+scatter(pineGeo,420,24,420,8,16,{clump:-0.2});
+scatter(broadGeo,380,18,380,6,12,{clump:-0.5});
+scatter(birchGeo,140,16,200,7,11,{clump:0.1});
+scatter(cypGeo,110,20,260,8,14);
+scatter(bushGeo,320,8,160,1,2.4,{p:0.9,lean:0.2});
+scatter(bladeGeo,11000,1.3,45,0.7,1.5,{p:0.55,lean:0.5,noShadow:true,mat:new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})});
+// kır çiçekleri (öbekler halinde)
+const NF=1400,flw=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.03,0),new THREE.MeshLambertMaterial({color:0xffffff}),NF),fc=[0xffffff,0xffe14d,0xb07ad6,0xf2f0e0,0xff8fa3];
+for(let i=0,p=0;i<NF;p++){const a=rnd()*7,r=2.5+rnd()*38,cx=C(a)*r,cz=S(a)*r,c=fc[p%fc.length];if(pathZone(cx,cz))continue;
+  for(let j=0;j<35&&i<NF;j++,i++){const x=cx+(rnd()-0.5)*3,z=cz+(rnd()-0.5)*3;m4.compose(V(x,0.18+rnd()*0.12,z),q,V(1,1,1));flw.setMatrixAt(i,m4);flw.setColorAt(i,col.set(c))}}
+scene.add(flw);
+// taşlar
+const rockM=new THREE.MeshStandardMaterial({color:0x8d8a83,roughness:1,flatShading:true});
+for(let i=0;i<34;i++){const a=rnd()*7,r=3+rnd()*35,s=0.12+rnd()*0.5,g=new THREE.DodecahedronGeometry(s,1),p=g.attributes.position;
+  for(let j=0;j<p.count;j++){const f=1+0.18*nz(p.getX(j)*4,p.getY(j)*4,p.getZ(j)*4);p.setXYZ(j,p.getX(j)*f,p.getY(j)*f*0.7,p.getZ(j)*f)}g.computeVertexNormals();
+  const rk=new THREE.Mesh(g,rockM);rk.position.set(C(a)*r,s*0.2,S(a)*r);rk.rotation.y=rnd()*6;rk.castShadow=rk.receiveShadow=true;scene.add(rk)}
+// toprak patika
+{const pts=[];for(let z=6.4;z<=100;z+=1)pts.push(V(pathX(z),0,z));const pos=[],idx=[];
+  pts.forEach((p,i)=>{const n=pts[Math.min(i+1,pts.length-1)].clone().sub(pts[Math.max(i-1,0)]).normalize(),sx=-n.z,sz=n.x,w=0.65+0.12*S(i*0.7);
+    pos.push(p.x-sx*w,H(p.x,p.z)+0.025,p.z-sz*w,p.x+sx*w,H(p.x,p.z)+0.025,p.z+sz*w);if(i)idx.push(2*i-2,2*i-1,2*i,2*i-1,2*i+1,2*i)});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  const dirt=new THREE.CanvasTexture(cnv(128,128,(x,w,h)=>{x.fillStyle='#8b7556';x.fillRect(0,0,w,h);for(let i=0;i<1500;i++){x.fillStyle=`hsl(30,${20+rnd()*20}%,${30+rnd()*30}%)`;x.fillRect(rnd()*w,rnd()*h,2,2)}}));
+  dirt.encoding=THREE.sRGBEncoding;const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:dirt,polygonOffset:true,polygonOffsetFactor:-2}));m.receiveShadow=true;scene.add(m)}
+// ahşap çit (patikaya kapı aralığı)
+{const wood=new THREE.MeshStandardMaterial({color:0x7a5a3c,roughness:0.9}),R=7,n=28,P=[];
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2;P.push(V(S(a)*R,0,-C(a)*R))}
+  P.forEach((p,i)=>{const a=i/n*360;if(a>168&&a<192)return;const post=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.055,1.05,7),wood);post.position.set(p.x,0.52,p.z);post.castShadow=true;scene.add(post);
+    const nx=P[(i+1)%n],na=((i+1)%n)/n*360;if(na>168&&na<192)return;
+    [0.45,0.85].forEach(h=>{const d=nx.clone().sub(p),rail=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.07,d.length()),wood);rail.position.copy(p).add(nx).multiplyScalar(0.5);rail.position.y=h;rail.lookAt(nx.x,h,nx.z);rail.castShadow=true;scene.add(rail)})})}
+const gravel=new THREE.Mesh(new THREE.CircleGeometry(1.3,48),new THREE.MeshStandardMaterial({color:0x9a958c,roughness:1}));gravel.rotation.x=-Math.PI/2;gravel.position.y=0.012;gravel.receiveShadow=true;scene.add(gravel);
+
+// --- Gökyüzü nesneleri: güneş diski, ay, yıldızlar, bulutlar ---
+const glowTex=new THREE.CanvasTexture(cnv(256,256,(x)=>{const g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.08,'rgba(255,250,225,1)');g.addColorStop(0.14,'rgba(255,220,150,.55)');g.addColorStop(0.4,'rgba(255,190,110,.14)');g.addColorStop(1,'rgba(255,170,80,0)');x.fillStyle=g;x.fillRect(0,0,256,256)}));
+const sunSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffffff,transparent:true,depthWrite:false,fog:false,toneMapped:false,blending:THREE.AdditiveBlending}));
+sunSpr.scale.set(1300,1300,1);sunSpr.renderOrder=2;scene.add(sunSpr);
+const moonCanvas=document.createElement('canvas');moonCanvas.width=moonCanvas.height=128;const moonTex=new THREE.CanvasTexture(moonCanvas);
+function drawMoon(k,wax){const x=moonCanvas.getContext('2d');x.clearRect(0,0,128,128);const r=50;x.save();x.translate(64,64);
+  const g=x.createRadialGradient(0,0,r,0,0,64);g.addColorStop(0,'rgba(220,230,255,.35)');g.addColorStop(1,'rgba(220,230,255,0)');x.fillStyle=g;x.fillRect(-64,-64,128,128);
+  x.fillStyle='#2a2e36';x.beginPath();x.arc(0,0,r,0,7);x.fill();
+  if(!wax)x.scale(-1,1);x.fillStyle='#eef0ea';x.beginPath();x.arc(0,0,r,-Math.PI/2,Math.PI/2);const ex=r*Math.abs(1-2*k);x.ellipse(0,0,ex,r,0,Math.PI/2,-Math.PI/2,k>0.5);x.fill();x.restore();moonTex.needsUpdate=true}
+const moonSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:moonTex,transparent:true,depthWrite:false,fog:false,toneMapped:false}));moonSpr.scale.set(190,190,1);scene.add(moonSpr);
+const sp=[];for(let i=0;i<2200;i++){const t=rnd()*Math.PI*2,u=rnd()*0.97+0.02,r=4500;sp.push(C(t)*Math.sqrt(1-u*u)*r,u*r,S(t)*Math.sqrt(1-u*u)*r)}
+const sGeo=new THREE.BufferGeometry();sGeo.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+const stars=new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xffffff,size:1.8,sizeAttenuation:false,transparent:true,fog:false,depthWrite:false}));scene.add(stars);
+const cloudMat=new THREE.SpriteMaterial({map:puff,transparent:true,depthWrite:false,fog:false,opacity:0.95});
+const clouds=[];
+for(let i=0;i<70;i++){const g=new THREE.Group(),n=5+Math.floor(rnd()*6),w=120+rnd()*200;
+  for(let j=0;j<n;j++){const s=new THREE.Sprite(cloudMat);const sz=w*(0.5+rnd()*0.6);s.scale.set(sz,sz*0.6,1);s.position.set((rnd()-.5)*w*1.4,(rnd()-.3)*w*0.18,(rnd()-.5)*w*0.6);g.add(s)}
+  g.position.set((rnd()-.5)*3000,260+rnd()*260,(rnd()-.5)*3000);g.userData.v=0.6+rnd()*0.8;g.visible=false;clouds.push(g);scene.add(g)}
+
+// --- Takip sistemi: sigma alüminyum profil iskelet (metre) ---
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.6,metalness:0.2},o));
+const shade=m=>{m.castShadow=m.receiveShadow=true;return m};
+const box=(w,h,d,m)=>shade(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m));
+const cyl=(r1,r2,h,m,s=24)=>shade(new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,s),m));
+const alu=M(0xd3d9de,{metalness:0.55,roughness:0.34}),aluD=M(0x9aa3aa,{metalness:0.6,roughness:0.4}),dark=M(0x202326,{metalness:0.3,roughness:0.5}),steel=M(0xb8bcc0,{metalness:0.8,roughness:0.25}),blackM=M(0x111214,{roughness:0.7});
+const sigmaCache={};
+function sigmaGeo(s){if(sigmaCache[s])return sigmaCache[s];const h=s/2,o=s*0.16,d=s*0.26,P=[[-h,-h],[-o,-h],[-o,-h+d],[o,-h+d],[o,-h],[h,-h],[h,-o],[h-d,-o],[h-d,o],[h,o],[h,h],[o,h],[o,h-d],[-o,h-d],[-o,h],[-h,h],[-h,o],[-h+d,o],[-h+d,-o],[-h,-o]];
+  const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],p[1]))),hole=new THREE.Path();hole.absarc(0,0,s*0.12,0,Math.PI*2,false);sh.holes.push(hole);return sigmaCache[s]=sh}
+const AX={x:new THREE.Euler(0,Math.PI/2,0),y:new THREE.Euler(Math.PI/2,0,0),z:new THREE.Euler()};
+function prof(s,len,axis,x,y,z,parent=scene){const g=new THREE.ExtrudeGeometry(sigmaGeo(s),{depth:len,bevelEnabled:false,curveSegments:8});g.translate(0,0,-len/2);
+  const m=shade(new THREE.Mesh(g,alu));m.rotation.copy(AX[axis]);m.position.set(x,y,z);parent.add(m);
+  [-1,1].forEach(e=>{const cap=new THREE.Mesh(new THREE.BoxGeometry(s*1.01,s*1.01,0.002),aluD);cap.position.z=e*len/2;m.add(cap)});return m}
+function brace(s,a,b,parent=scene){const d=b.clone().sub(a),m=prof(s,d.length(),'z',0,0,0,parent);m.position.copy(a).add(b).multiplyScalar(0.5);m.quaternion.setFromUnitVectors(V(0,0,1),d.normalize());return m}
+const bracket=(x,y,z,parent=scene,s=0.024)=>{const b=box(s,s,s,aluD);b.position.set(x,y,z);parent.add(b);return b};
+function nema(len,parent,x,y,z,rot){const g=new THREE.Group();g.position.set(x,y,z);if(rot)g.rotation.set(...rot);parent.add(g);
+  const b=box(0.042,len*0.7,0.042,dark);g.add(b);[-1,1].forEach(e=>{const c=box(0.042,len*0.15,0.042,aluD);c.position.y=e*len*0.425;g.add(c)});
+  const sh=cyl(0.0025,0.0025,0.02,steel,8);sh.position.y=len/2+0.01;g.add(sh);return g}
+function belt(p1,r1,p2,r2,plane,parent){const pts=[],n=40,a=Math.atan2(p2[1]-p1[1],p2[0]-p1[0]);
+  for(let i=0;i<=n;i++){const t=a+Math.PI/2+i/n*Math.PI;pts.push([p1[0]+C(t)*r1,p1[1]+S(t)*r1])}
+  for(let i=0;i<=n;i++){const t=a-Math.PI/2+i/n*Math.PI;pts.push([p2[0]+C(t)*r2,p2[1]+S(t)*r2])}
+  const v=pts.map(([u,w])=>plane(u,w));const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v,true),120,0.0025,4,true);
+  const m=new THREE.Mesh(g,blackM);parent.add(m);return m}
+const cable=(pts,parent=scene)=>{const m=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,0.004,6),blackM);m.castShadow=true;parent.add(m)};
+
+// beton kaide ve ayaklar
+const slab=box(0.72,0.04,0.72,M(0xbfbbb2,{roughness:0.95}));slab.position.y=0.02;scene.add(slab);
+[[-0.28,-0.28],[0.28,-0.28],[-0.28,0.28],[0.28,0.28]].forEach(([x,z])=>{const f=cyl(0.022,0.026,0.012,dark);f.position.set(x,0.046,z);scene.add(f);const r=cyl(0.005,0.005,0.03,steel,8);r.position.set(x,0.065,z);scene.add(r)});
+// taban çerçevesi 40x40
+const FY=0.1;
+prof(0.04,0.6,'x',0,FY,-0.28);prof(0.04,0.6,'x',0,FY,0.28);prof(0.04,0.52,'z',-0.28,FY,0);prof(0.04,0.52,'z',0.28,FY,0);prof(0.04,0.52,'z',0,FY,0);
+[[-0.28,-0.28],[0.28,-0.28],[-0.28,0.28],[0.28,0.28],[0,-0.28],[0,0.28]].forEach(([x,z])=>bracket(x,FY+0.03,z));
+// dikme 40x40 ve çapraz destekler 20x20
+const POST_TOP=0.93;prof(0.04,POST_TOP-FY-0.02,'y',0,(POST_TOP+FY+0.02)/2,0);
+[[0.26,0],[-0.26,0],[0,0.26],[0,-0.26]].forEach(([x,z])=>brace(0.02,V(x,FY+0.03,z),V(x*0.12,0.45,z*0.12)));
+// elektronik kutusu (dikmeye bağlantı lamaları)
+const ebox=box(0.3,0.19,0.1,M(0x1e2124,{roughness:0.3}));ebox.position.set(0,0.5,0.085);scene.add(ebox);
+[0.44,0.56].forEach(y=>{const l=box(0.34,0.012,0.04,aluD);l.position.set(0,y,0.03);scene.add(l)});
+const lid=box(0.28,0.17,0.005,new THREE.MeshStandardMaterial({color:0x99aabb,transparent:true,opacity:0.35,roughness:0.1}));lid.position.set(0,0.5,0.137);scene.add(lid);
+const led=new THREE.Mesh(new THREE.SphereGeometry(0.006,8,6),new THREE.MeshBasicMaterial({color:0x22ff88}));led.position.set(0.12,0.57,0.14);scene.add(led);
+[-0.08,0,0.08].forEach(x=>{const g=cyl(0.009,0.009,0.02,M(0x333333),10);g.position.set(x,0.395,0.085);scene.add(g)});
+// döner tabla ve dönüş motoru (kayışlı 1:5)
+const bearing=cyl(0.05,0.055,0.04,dark);bearing.position.y=POST_TOP+0.02;scene.add(bearing);
+const mbr=box(0.16,0.006,0.06,aluD);mbr.position.set(0.09,POST_TOP-0.01,0);scene.add(mbr);
+nema(0.048,scene,0.13,POST_TOP-0.04,0);
+const spul=cyl(0.011,0.011,0.012,steel,16);spul.position.set(0.13,POST_TOP+0.012,0);scene.add(spul);
+belt([0,0],0.055,[0.13,0],0.011,(u,w)=>V(u,POST_TOP+0.012,w),scene);
+cable([V(0.1,0.6,0.09),V(0.14,0.75,0.05),V(0.13,POST_TOP-0.07,0.01)]);
+
+const yaw=new THREE.Group();yaw.position.y=POST_TOP+0.04;scene.add(yaw);
+const plate=cyl(0.11,0.11,0.01,alu);plate.position.y=0.005;yaw.add(plate);
+const bp=cyl(0.055,0.055,0.012,steel);bp.position.y=-0.028;yaw.add(bp);
+prof(0.02,0.46,'x',0,0.02,0,yaw);
+const FORK=0.21,SH=0.215;
+[-FORK,FORK].forEach(x=>{prof(0.02,0.2,'y',x,0.12,0,yaw);bracket(x+Math.sign(x)*-0.02,0.04,0,yaw,0.018);
+  const pb=box(0.03,0.026,0.045,dark);pb.position.set(x,SH,0);yaw.add(pb)});
+const shaft=cyl(0.005,0.005,0.5,steel,10);shaft.rotation.z=Math.PI/2;shaft.position.y=SH;yaw.add(shaft);
+// eğim motoru (küçük step) + kayış 1:4
+const tm=nema(0.034,yaw,FORK+0.078,0.1,0,[0,0,Math.PI/2]);
+const tmb=box(0.006,0.05,0.05,aluD);tmb.position.set(FORK+0.058,0.1,0);yaw.add(tmb);
+const tsp=cyl(0.01,0.01,0.01,steel,16);tsp.rotation.z=Math.PI/2;tsp.position.set(FORK+0.04,0.1,0);yaw.add(tsp);
+belt([0.1,0],0.01,[SH,0],0.042,(u,w)=>V(FORK+0.04,u,w),yaw);
+cable([V(0,0.01,0.03),V(0.12,0.05,0.04),V(FORK+0.06,0.1,0.02)],yaw);
+
+const tilt=new THREE.Group();tilt.position.y=SH;yaw.add(tilt);
+const bigP=cyl(0.042,0.042,0.008,alu,32);bigP.rotation.z=Math.PI/2;bigP.position.x=FORK+0.04;tilt.add(bigP);
+// panel arkası profil çerçeve
+prof(0.02,0.34,'x',0,0.016,-0.1,tilt);prof(0.02,0.34,'x',0,0.016,0.1,tilt);prof(0.02,0.18,'z',-0.12,0.016,0,tilt);prof(0.02,0.18,'z',0.12,0.016,0,tilt);
+[-0.12,0.12].forEach(x=>{const cl=box(0.03,0.012,0.03,aluD);cl.position.set(x,0.003,0);tilt.add(cl)});
+// panel
+const PY=0.04;
+const pTex=new THREE.CanvasTexture(cnv(512,366,(px)=>{px.fillStyle='#d6dade';px.fillRect(0,0,512,366);
+  for(let i=0;i<9;i++)for(let j=0;j<4;j++){const X=8+i*55.4,Y=10+j*87.5,g=px.createLinearGradient(X,Y,X+52,Y+84);g.addColorStop(0,'#26437f');g.addColorStop(0.5,'#1a336b');g.addColorStop(1,'#132857');px.fillStyle=g;px.fillRect(X,Y,52,83);
+    px.strokeStyle='rgba(200,212,240,.55)';px.lineWidth=1;for(let l=1;l<5;l++){px.beginPath();px.moveTo(X,Y+l*16.6);px.lineTo(X+52,Y+l*16.6);px.stroke()}
+    px.strokeStyle='rgba(220,225,235,.75)';px.lineWidth=1.6;[17,35].forEach(o=>{px.beginPath();px.moveTo(X+o,Y);px.lineTo(X+o,Y+83);px.stroke()})}}));
+pTex.encoding=THREE.sRGBEncoding;pTex.anisotropy=8;
+const glass=M(0xffffff,{map:pTex,roughness:0.12,metalness:0.4});
+const panel=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.02,0.25),[alu,alu,glass,M(0xe8e8e8),alu,alu]);panel.position.y=PY;shade(panel);tilt.add(panel);
+[[0.36,0.27,0,0.128],[0.36,0.27,0,-0.128]].forEach(([w,,x,z])=>{const r=box(w,0.026,0.01,alu);r.position.set(x,PY+0.002,z);tilt.add(r)});
+[-0.178,0.178].forEach(x=>{const r=box(0.01,0.026,0.266,alu);r.position.set(x,PY+0.002,0);tilt.add(r)});
+const jb=box(0.06,0.014,0.05,blackM);jb.position.set(0,PY-0.017,-0.06);tilt.add(jb);
+// ESP32-CAM muhafazası ve kaynak camı filtresi
+const camArm=prof(0.02,0.04,'z',0,PY,0.145,tilt);
+const camBox=box(0.045,0.035,0.035,M(0xf2f2f0,{roughness:0.5}));camBox.position.set(0,PY+0.018,0.17);tilt.add(camBox);
+const lens=cyl(0.012,0.012,0.008,M(0x0d1f12,{metalness:0.9,roughness:0.05}));lens.position.set(0,PY+0.039,0.17);tilt.add(lens);
+// aydınlatma direği
+const lampPole=cyl(0.03,0.04,2.6,M(0x3b3f43,{metalness:0.6}),12);lampPole.position.set(-1.5,1.3,1.1);scene.add(lampPole);
+const arm=box(0.5,0.04,0.04,M(0x3b3f43));arm.position.set(-1.27,2.58,1.1);scene.add(arm);
+const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.06,12,8),new THREE.MeshBasicMaterial({color:0xfff1c8}));bulb.position.set(-1.05,2.52,1.1);scene.add(bulb);
+const lampL=new THREE.SpotLight(0xffd9a0,0,12,rad(55),0.6,1.4);lampL.position.copy(bulb.position);lampL.target.position.set(0,0.8,0);lampL.castShadow=true;lampL.shadow.mapSize.set(1024,1024);scene.add(lampL,lampL.target);
+
+// pusula
+const label=(t,big)=>{const c=cnv(128,128,(x)=>{x.font=`bold ${big?60:84}px Inter,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=8;x.strokeText(t,64,68);x.fillText(t,64,68)});
+  return new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false,fog:false,transparent:true}))};
+[['K',0],['D',90],['G',180],['B',270]].forEach(([t,a])=>{const s=label(t);s.scale.set(0.35,0.35,1);const d=dirOf(a,0).multiplyScalar(1.6);s.position.set(d.x,0.14,d.z);scene.add(s)});
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.4,1.43,96),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5}));ring.rotation.x=-Math.PI/2;ring.position.y=0.02;scene.add(ring);
+
+// --- Güneşin gökyüzündeki günlük yolu ---
+const R_PATH=3400,pathGrp=new THREE.Group();scene.add(pathGrp);
+function dayInfo(){
+  pathGrp.clear();const pts=[];let rise=null,set=null,prev=null;
+  for(let m=0;m<=1440;m+=2){const s=sunPos(msFor(st.date,m));
+    if(prev!==null){if(prev<-0.833&&s.el>=-0.833)rise=m;if(prev>=-0.833&&s.el<-0.833)set=m}prev=s.el;
+    if(s.el>-0.5)pts.push(dirOf(s.az,s.el).multiplyScalar(R_PATH));
+    if(m%60===0&&s.el>1){const l=label(String(m/60).padStart(2,'0'),true);l.scale.set(150,150,1);l.position.copy(dirOf(s.az,s.el+2.6).multiplyScalar(R_PATH));pathGrp.add(l);
+      const d=new THREE.Mesh(new THREE.SphereGeometry(16,10,8),new THREE.MeshBasicMaterial({color:0xffe08a,fog:false}));d.position.copy(dirOf(s.az,s.el).multiplyScalar(R_PATH));pathGrp.add(d)}}
+  if(pts.length>1){const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xffd36a,transparent:true,opacity:0.85,fog:false}));pathGrp.add(line)}
+  pathGrp.visible=$('path').checked;
+  $('rise').textContent=rise!==null?hm(rise):'—';$('set').textContent=set!==null?hm(set):'—';
+  $('len').textContent=rise!==null&&set!==null?`${Math.floor((set-rise)/60)} sa ${Math.round((set-rise)%60)} dk`:'—';
+  $('hDate').textContent=new Date(st.date+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'});
+  const mo=astro(msFor(st.date,st.min)).moon;drawMoon(mo.k,mo.wax);
+}
+
+// --- Bulut örtüsü: güneşin önünden bulut geçiyor mu? ---
+const blockedAt=ms=>{const c=st.cover;if(c<=0)return 0;if(c>=1)return 1;const T=ms/6e4,v=0.5+0.3*S(T/9.3)+0.2*S(T/2.7+1.3);return clamp((c*0.95-v)/0.08+0.5,0,1)};
+
+// --- Kamera görüntüsü (simülasyon) ---
+const cv=$('cam').getContext('2d'),QQ=new THREE.Quaternion();
+function drawCam(sDir,el,blk){
+  cv.fillStyle=blk>0.5?'#121314':'#060707';cv.fillRect(0,0,320,240);
+  tilt.getWorldQuaternion(QQ);const n=V(0,1,0).applyQuaternion(QQ),r=V(1,0,0).applyQuaternion(QQ),u=V(0,0,-1).applyQuaternion(QQ);
+  cv.strokeStyle='rgba(0,168,98,.8)';cv.lineWidth=1;cv.beginPath();cv.moveTo(160,0);cv.lineTo(160,240);cv.moveTo(0,120);cv.lineTo(320,120);cv.stroke();
+  cv.beginPath();cv.arc(160,120,9,0,7);cv.stroke();cv.font='12px Inter,sans-serif';
+  const f=n.dot(sDir);
+  if(el<0||f<=0){cv.fillStyle='#889';cv.fillText('Güneş görünmüyor',112,200);return}
+  const ax=Math.atan2(sDir.dot(r),f),ay=Math.atan2(sDir.dot(u),f),fov=rad(25),x=160+ax/fov*160,y=120-ay/fov*160;
+  if(Math.abs(ax)>fov||Math.abs(ay)>fov*0.75){cv.fillStyle='#8fa';cv.fillText('Güneş kadraj dışında',108,200);return}
+  const a=1-blk*0.85,rr=28+blk*30,g=cv.createRadialGradient(x,y,0,x,y,rr);
+  g.addColorStop(0,`rgba(255,255,230,${a})`);g.addColorStop(0.3,`rgba(255,230,140,${0.9*a})`);g.addColorStop(1,'rgba(255,170,60,0)');
+  cv.fillStyle=g;cv.beginPath();cv.arc(x,y,rr,0,7);cv.fill();
+  cv.fillStyle=blk>0.5?'#ccb':'#8fa';cv.fillText(blk>0.5?'Bulut: güneş algılanamıyor':`dx ${Math.round(x-160)} px  dy ${Math.round(120-y)} px`,10,228);
+}
+
+// --- Atmosfer ve ışık ---
+const cNight=new THREE.Color(0x0d1426),cDay=new THREE.Color(0xbcd3e6),cDusk=new THREE.Color(0xe39a6a),cGrey=new THREE.Color(0x9aa3ab),tmp=new THREE.Color();
+let wind=0;
+function atmos(el,sDir,mo,blk,dt){
+  const c=st.cover,day=clamp((el+6)/18,0,1),dusk=clamp(1-Math.abs(el-1)/9,0,1)*0.55*(1-c*0.6),night=1-clamp((el+8)/8,0,1);
+  if(sky){const u=sky.material.uniforms;u.sunPosition.value.copy(sDir);u.turbidity.value=5+15*c;u.rayleigh.value=1.4-0.9*c;u.mieCoefficient.value=0.004+0.02*c}
+  scene.fog.color.copy(cNight).lerp(cDay,day).lerp(cDusk,dusk*(el>-6?1:0)).lerp(tmp.copy(cGrey).multiplyScalar(0.25+0.75*day),c*0.7);
+  scene.fog.far=1300-650*c;scene.fog.near=150-60*c;
+  if(!sky)scene.background=scene.fog.color;
+  const direct=clamp(el/10,0,1)*(1-blk*0.88)*(1-c*0.25);
+  sunL.position.copy(sDir).multiplyScalar(40);sunL.intensity=1.6*direct;sunL.color.setHSL(0.09,0.85,0.55+clamp(el/40,0,0.4));
+  hemi.intensity=0.16+0.55*day+(c*0.15*day);hemi.color.setHSL(0.6,0.4-0.2*c,0.55+0.3*day);
+  // ay
+  const mDir=dirOf(mo.az,mo.el),mUp=mo.el>0;moonSpr.visible=mo.el>-1;moonSpr.position.copy(mDir).multiplyScalar(4200);moonSpr.material.opacity=clamp(1-day*0.8,0.15,1)*(1-c*0.8);
+  moonL.position.copy(mDir).multiplyScalar(40);moonL.intensity=mUp?0.35*mo.k*night*(1-c*0.7):0;
+  // lamba, bina pencereleri, panel parlaması
+  const lampOn=$('lamp').checked&&el<-2;lampL.intensity=lampOn?2.2:0;bulb.material.color.set(lampOn?0xfff1c8:0x666666);
+  renderer.toneMappingExposure=0.62-0.24*day;
+  stars.material.opacity=clamp((-el-3)/9,0,1)*(1-c*0.9);stars.visible=stars.material.opacity>0.01;
+  // güneş diski
+  sunSpr.visible=el>-1.5;sunSpr.position.copy(sDir).multiplyScalar(4300);
+  sunSpr.material.color.setHSL(0.1-clamp((8-el)/8,0,1)*0.05,0.9,0.6+0.15*clamp(el/20,0,1));sunSpr.material.opacity=(0.35+0.65*clamp((el+1.5)/4,0,1))*(1-blk*0.8);
+  // bulutlar
+  const nVis=Math.round(c*clouds.length),tint=tmp.copy(cDay).lerp(cDusk,dusk*0.8).multiplyScalar(0.25+0.75*day);tint.lerp(new THREE.Color(1,1,1),day*0.55*(1-c*0.4));
+  cloudMat.color.copy(tint).multiplyScalar(1-c*0.35);cloudMat.opacity=0.75+0.25*c;
+  wind=dt*Math.min(st.speed,300)*0.9;
+  clouds.forEach((g,i)=>{g.visible=i<nVis;g.position.x+=wind*g.userData.v;if(g.position.x>1600)g.position.x=-1600});
+  $('hPhase').textContent=el>6?'Gündüz':el>-0.833?'Gün doğumu / batımı':el>-6?'Alacakaranlık':'Gece';
+}
+
+// --- Motor kontrolü: ölü bölge 0,8°, hız sınırı ---
+function motor(cur,tgt,mv,rate,dt){const e=tgt-cur;if(!mv&&Math.abs(e)>0.8)mv=true;if(mv){cur+=Math.sign(e)*Math.min(Math.abs(e),rate*dt);if(Math.abs(tgt-cur)<0.1)mv=false}return[cur,mv]}
+
+// --- Görünüm modları ---
+const look={yaw:rad(350),pitch:-0.12,pos:V(0.7,1.6,3.4)};let orbitSave=null;
+const viewBtns=[...document.querySelectorAll('.views [data-v]')];
+const hints={orbit:'Sürükle: döndür · Sağ tık: kaydır · Tekerlek: yakınlaş',look:'Sürükle: etrafa bak · Tekerlek: yakınlaş · Ok tuşları',panel:'Panel üzerindeki kameranın gördüğü · Tekerlek: yakınlaş'};
+function setView(v){
+  if(st.view==='orbit'&&v!=='orbit')orbitSave={p:cam.position.clone(),t:ctl.target.clone()};
+  st.view=v;ctl.enabled=v==='orbit';cam.up.set(0,1,0);
+  if(v==='orbit'){cam.fov=50;if(orbitSave){cam.position.copy(orbitSave.p);ctl.target.copy(orbitSave.t)}ctl.update()}
+  if(v==='look'){cam.fov=60;cam.position.copy(look.pos)}
+  if(v==='panel')cam.fov=50;
+  cam.updateProjectionMatrix();viewBtns.forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('hint').textContent=hints[v];
+}
+viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+let drag=null;const el0=renderer.domElement;
+el0.addEventListener('pointerdown',e=>{if(st.view!=='look')return;drag={x:e.clientX,y:e.clientY};el0.setPointerCapture(e.pointerId)});
+el0.addEventListener('pointermove',e=>{if(!drag)return;const k=cam.fov/60*0.0045;look.yaw-=(e.clientX-drag.x)*k;look.pitch=clamp(look.pitch+(e.clientY-drag.y)*k,-1.45,1.5);drag={x:e.clientX,y:e.clientY}});
+el0.addEventListener('pointerup',()=>drag=null);el0.addEventListener('pointercancel',()=>drag=null);
+el0.addEventListener('wheel',e=>{if(st.view==='orbit')return;e.preventDefault();cam.fov=clamp(cam.fov*(e.deltaY>0?1.08:0.92),12,85);cam.updateProjectionMatrix()},{passive:false});
+document.addEventListener('keydown',e=>{if(st.view!=='look'||/INPUT|SELECT/.test(e.target.tagName))return;const s=0.04;
+  if(e.key==='ArrowLeft')look.yaw-=s;else if(e.key==='ArrowRight')look.yaw+=s;else if(e.key==='ArrowUp')look.pitch=Math.min(1.5,look.pitch+s);else if(e.key==='ArrowDown')look.pitch=Math.max(-1.45,look.pitch-s);else return;e.preventDefault()});
+$('aimSun').addEventListener('click',()=>{const s=sunPos(msFor(st.date,st.min)),tgt=s.el>-2?s:astro(msFor(st.date,st.min)).moon;setView('look');
+  const d=dirOf(tgt.az,tgt.el);look.yaw=Math.atan2(d.x,-d.z);look.pitch=clamp(Math.asin(d.y)-0.05,-1.45,1.5)});
+$('camReset').addEventListener('click',()=>{orbitSave=null;look.yaw=rad(350);look.pitch=-0.12;if(st.view==='orbit')homeOrbit();else setView(st.view);cam.fov=st.view==='look'?60:50;cam.updateProjectionMatrix();if(st.view==='orbit')homeOrbit()});
+const WP=new THREE.Vector3();
+function placeCam(){
+  if(st.view==='look'){cam.position.copy(look.pos);cam.lookAt(WP.copy(look.pos).add(V(S(look.yaw)*C(look.pitch),S(look.pitch),-C(look.yaw)*C(look.pitch))))}
+  else if(st.view==='panel'){tilt.getWorldQuaternion(QQ);lens.getWorldPosition(WP);const n=V(0,1,0).applyQuaternion(QQ);cam.up.copy(V(0,0,-1).applyQuaternion(QQ));cam.position.copy(WP).addScaledVector(n,0.02);cam.lookAt(WP.add(n))}
+  else ctl.update();
+}
+
+// --- Ana güncelleme ---
+let lastUI=0;
+function update(dt,t){
+  const ms=msFor(st.date,st.min),{sun:s,moon:mo}=astro(ms),sDir=dirOf(s.az,s.el),blk=blockedAt(ms);
+  const up=s.el>0.5,tA=up?s.az:90,tT=up?90-s.el:60;
+  [st.az,st.mvA]=motor(st.az,tA,st.mvA,25,dt);[st.tilt,st.mvT]=motor(st.tilt,tT,st.mvT,20,dt);
+  yaw.rotation.y=-rad(st.az);tilt.rotation.x=-rad(st.tilt);scene.updateMatrixWorld();
+  atmos(s.el,sDir,mo,blk,dt);
+  if(t-lastUI>90){lastUI=t;
+    const pDir=dirOf(st.az,90-st.tilt),ghi=up?1000*Math.pow(S(rad(s.el)),1.15)*(1-0.75*Math.pow(st.cover,3.4))*(1-blk*0.6):0;
+    $('hClock').textContent=hm(st.min);$('tOut').textContent=hm(st.min);
+    $('sEl').textContent=fmt(s.el);$('sAz').textContent=`${fmt(s.az)} ${yon(s.az)}`;
+    $('pAz').textContent=`${fmt(st.az)} ${yon(st.az)}`;$('pTilt').textContent=fmt(st.tilt);
+    $('tErr').textContent=up?fmt(deg(pDir.angleTo(sDir))):'—';
+    $('src').textContent=!up?'Gece konumu':blk>0.5?'Hesaplanan konum':'Kamera';
+    $('mState').textContent=st.mvA||st.mvT?'Dönüyor':up?'Hedefte':'Beklemede';
+    $('irr').textContent=Math.round(ghi)+' W/m²';
+    $('moon').textContent=`%${Math.round(mo.k*100)} aydınlık · ${mo.el>0?'ufukta '+fmt(mo.el):'ufkun altında'}`;
+    $('hWx').textContent=$('wx').selectedOptions[0].textContent;
+    drawCam(sDir,s.el,blk);}
+}
+
+// --- Arayüz ---
+const setTime=()=>{$('date').value=st.date;$('time').value=Math.floor(st.min)};
+$('date').addEventListener('change',e=>{if(e.target.value){st.date=e.target.value;dayInfo()}});
+$('time').addEventListener('input',e=>{st.min=+e.target.value});
+$('speed').addEventListener('change',e=>{st.speed=+e.target.value});
+$('wx').addEventListener('change',e=>{st.cover=+e.target.value});
+$('play').addEventListener('click',()=>{st.play=!st.play;$('play').textContent=st.play?'Duraklat':'Oynat'});
+$('now').addEventListener('click',()=>{const n=nowTR();st.date=n.d;st.min=n.m;st.speed=1;$('speed').value='1';setTime();dayInfo()});
+$('path').addEventListener('change',e=>{pathGrp.visible=e.target.checked});
+
+// İleride: ESP'den gelen gerçek açılar buraya verilecek
+window.canliDurum=(azimut,egim)=>{st.az=azimut;st.tilt=egim};
+
+setTime();dayInfo();
+let last=performance.now(),dayMark=st.date;
+const loop=t=>{const dt=Math.min(0.1,(t-last)/1000);last=t;
+  if(st.play){st.min+=dt*st.speed/60;if(st.min>=1440)st.min-=1440;$('time').value=Math.floor(st.min)}
+  update(dt,t);placeCam();renderer.render(scene,cam);requestAnimationFrame(loop)};
+requestAnimationFrame(loop);
+setInterval(()=>{const mo=astro(msFor(st.date,st.min)).moon;drawMoon(mo.k,mo.wax)},5000);
+}
+</script>
