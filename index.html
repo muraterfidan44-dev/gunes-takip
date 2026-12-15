@@ -394,7 +394,7 @@ function dayInfo(){
   for(let m=0;m<=1440;m+=2){const s=sunPos(msFor(st.date,m));
     if(prev!==null){if(prev<-0.833&&s.el>=-0.833)rise=m;if(prev>=-0.833&&s.el<-0.833)set=m}prev=s.el;
     if(s.el>-0.5)pts.push(dirOf(s.az,s.el).multiplyScalar(R_PATH));
-    if(m%60===0&&s.el>1){const l=label(String(m/60).padStart(2,'0'),true);l.scale.set(150,150,1);l.position.copy(dirOf(s.az,s.el+2.6).multiplyScalar(R_PATH));pathGrp.add(l);
+    if(m%60===0&&s.el>1){const l=label(String(m/60).padStart(2,'0'),true);l.scale.set(230,230,1);l.position.copy(dirOf(s.az,s.el+2.6).multiplyScalar(R_PATH));pathGrp.add(l);
       const d=new THREE.Mesh(new THREE.SphereGeometry(16,10,8),new THREE.MeshBasicMaterial({color:0xffe08a,fog:false}));d.position.copy(dirOf(s.az,s.el).multiplyScalar(R_PATH));pathGrp.add(d)}}
   if(pts.length>1){const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xffd36a,transparent:true,opacity:0.85,fog:false}));pathGrp.add(line)}
   pathGrp.visible=$('path').checked;
@@ -411,7 +411,7 @@ const blockedAt=ms=>{const c=st.cover;if(c<=0)return 0;if(c>=1)return 1;const T=
 const cv=$('cam').getContext('2d'),QQ=new THREE.Quaternion();
 function drawCam(sDir,el,blk){
   cv.fillStyle=blk>0.5?'#121314':'#060707';cv.fillRect(0,0,320,240);
-  tilt.getWorldQuaternion(QQ);const n=V(0,1,0).applyQuaternion(QQ),r=V(1,0,0).applyQuaternion(QQ),u=V(0,0,-1).applyQuaternion(QQ);
+  tilt.getWorldQuaternion(QQ);const n=V(0,1,0).applyQuaternion(QQ),r=V(1,0,0).applyQuaternion(QQ),u=V(0,0,1).applyQuaternion(QQ);
   cv.strokeStyle='rgba(0,168,98,.8)';cv.lineWidth=1;cv.beginPath();cv.moveTo(160,0);cv.lineTo(160,240);cv.moveTo(0,120);cv.lineTo(320,120);cv.stroke();
   cv.beginPath();cv.arc(160,120,9,0,7);cv.stroke();cv.font='12px Inter,sans-serif';
   const f=n.dot(sDir);
@@ -466,7 +466,7 @@ function setView(v){
   st.view=v;ctl.enabled=v==='orbit';cam.up.set(0,1,0);
   if(v==='orbit'){cam.fov=50;if(orbitSave){cam.position.copy(orbitSave.p);ctl.target.copy(orbitSave.t)}ctl.update()}
   if(v==='look'){cam.fov=60;cam.position.copy(look.pos)}
-  if(v==='panel')cam.fov=50;
+  if(v==='panel')cam.fov=60;
   cam.updateProjectionMatrix();viewBtns.forEach(b=>b.classList.toggle('on',b.dataset.v===v));$('hint').textContent=hints[v];
 }
 viewBtns.forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
@@ -483,7 +483,7 @@ $('camReset').addEventListener('click',()=>{orbitSave=null;look.yaw=rad(350);loo
 const WP=new THREE.Vector3();
 function placeCam(){
   if(st.view==='look'){cam.position.copy(look.pos);cam.lookAt(WP.copy(look.pos).add(V(S(look.yaw)*C(look.pitch),S(look.pitch),-C(look.yaw)*C(look.pitch))))}
-  else if(st.view==='panel'){tilt.getWorldQuaternion(QQ);lens.getWorldPosition(WP);const n=V(0,1,0).applyQuaternion(QQ);cam.up.copy(V(0,0,-1).applyQuaternion(QQ));cam.position.copy(WP).addScaledVector(n,0.02);cam.lookAt(WP.add(n))}
+  else if(st.view==='panel'){tilt.getWorldQuaternion(QQ);lens.getWorldPosition(WP);const n=V(0,1,0).applyQuaternion(QQ);cam.up.copy(V(0,0,1).applyQuaternion(QQ));cam.position.copy(WP).addScaledVector(n,0.02);cam.lookAt(WP.add(n))}
   else ctl.update();
 }
 
