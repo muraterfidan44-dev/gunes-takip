@@ -591,7 +591,7 @@ let subs=[];
 function startLive(){
   if(st.live)return;st.live=true;st.play=false;st.cover=0;
   $('mLive').classList.add('on');$('mSim').classList.remove('on');document.body.classList.add('is-live');
-  show('liveCard',true);$('camNote').textContent='ESP32-CAM\'dan gelen son kare. Yeşil artı: bulunan güneş.';
+  show('liveCard',true);cv.fillStyle='#050505';cv.fillRect(0,0,320,240);cv.fillStyle='#889';cv.font='13px Inter,sans-serif';cv.fillText('Kamera karesi bekleniyor…',86,124);$('camNote').textContent='ESP32-CAM\'dan gelen son kare. Yeşil artı: bulunan güneş.';
   const r=(p,f)=>{const ref=db.ref(p);ref.on('value',s=>f(s.val()),e=>$('conn').textContent='Okuma izni yok: '+e.code);subs.push(ref)};
   r('durum',d=>{live.durum=d;if(d){live.lastT=Date.now();if(d.az!=null)st.az=+d.az;if(d.egim!=null)st.tilt=+d.egim}});
   r('komut',k=>{live.komut=k;const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
