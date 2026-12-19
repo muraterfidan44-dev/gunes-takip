@@ -145,9 +145,9 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
         <input type="hidden" id="mEg" value="40"><span hidden id="mEgO"></span>
         <button class="btn" id="mSend">Konuma git</button>
       </div>
-      <label class="chk"><input type="checkbox" id="runner">Bu cihaz takibi yürütsün</label>
-      <label class="chk"><input type="checkbox" id="testIsik">Test: güneşi yok say, en parlak ışığı takip et</label>
-      <p class="note">Görüntü işleme bu sayfada yapılır. Takibi yalnızca sistemin yanında sürekli açık duran bir cihaz yürütmeli.</p>
+      <label class="chk"><input type="checkbox" id="runner" checked>Bu cihaz takibi yürütsün</label>
+      <p class="note" id="fps"></p>
+      <p class="note">Otomatik modda kamera en parlak ışığı (güneş ya da el feneri) takip eder; ışık yoksa gündüz hesaplanan güneş konumuna gider, gece yerinde bekler. Aynı anda yalnızca bir cihazda bu kutu işaretli olmalı.</p>
     </div>
   </aside>
 </main>
@@ -581,8 +581,8 @@ $('path').addEventListener('change',e=>{pathGrp.visible=e.target.checked});
 const FB={apiKey:"AIzaSyCnjz09Q3F9r-3Fe3n1wYY5TJiH4nCXb5U",authDomain:"gunes-takip-c923d.firebaseapp.com",databaseURL:"https://gunes-takip-c923d-default-rtdb.europe-west1.firebasedatabase.app",projectId:"gunes-takip-c923d",storageBucket:"gunes-takip-c923d.firebasestorage.app",messagingSenderId:"30788414279",appId:"1:30788414279:web:f840af0ec9821bb7367a62"};
 // Kamera ayarları: görüş açısı ve takılış yönü (ters çıkarsa işaretleri değiştirin)
 const AZ_OTO_MIN=30,AZ_OTO_MAX=330; // otomatik modda dönüş sınırı (kablo dolanmasın)
-const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:0.8,esik:200,kazanc:0.7};
-let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0};
+const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:1.0,esik:200,kazanc:0.8,bekle:900};
+let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0,sentAt:0,off:0,kareT:0,fps:[]};
 const show=(id,v)=>{$(id).hidden=!v};
 const fbReady=()=>{if(fb)return true;if(!window.firebase){$('lErr').textContent='Firebase yüklenemedi. Siteyi GitHub üzerinden açın.';return false}
   fb=firebase.initializeApp(FB);db=firebase.database();auth=firebase.auth();
@@ -597,9 +597,10 @@ function startLive(){
   $('mLive').classList.add('on');$('mSim').classList.remove('on');document.body.classList.add('is-live');
   show('liveCard',true);cv.fillStyle='#050505';cv.fillRect(0,0,320,240);cv.fillStyle='#889';cv.font='13px Inter,sans-serif';cv.fillText('Kamera karesi bekleniyor…',86,124);$('camNote').textContent='ESP32-CAM\'dan gelen son kare. Yeşil artı: bulunan güneş.';
   const r=(p,f)=>{const ref=db.ref(p);ref.on('value',s=>f(s.val()),e=>$('conn').textContent='Okuma izni yok: '+e.code);subs.push(ref)};
+  r('.info/serverTimeOffset',o=>{live.off=+o||0});
   r('durum',d=>{live.durum=d;if(d){live.lastT=Date.now();if(d.az!=null)st.az=+d.az;if(d.egim!=null)st.tilt=+d.egim}});
   r('komut',k=>{live.komut=k;if(k&&!live.durum){if(k.az!=null)st.az=+k.az;if(k.egim!=null)st.tilt=+k.egim}const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
-  r('kare',k=>{if(!k||!k.jpeg)return;const im=new Image();im.onload=()=>{live.img=im;live.kareT=k.t||Date.now();live.det=detect(im);drawLive();runner()};im.src='data:image/jpeg;base64,'+k.jpeg});
+  r('kare',k=>{if(!k||!k.jpeg)return;const im=new Image();im.onload=()=>{live.img=im;live.kareT=k.t||(Date.now()+live.off);live.fps.push(Date.now());live.fps=live.fps.filter(x=>Date.now()-x<5000);$('fps').textContent=`Kamera: ${(live.fps.length/5).toFixed(1)} kare/sn`;live.det=detect(im);drawLive();runner()};im.src='data:image/jpeg;base64,'+k.jpeg});
 }
 function stopLive(){subs.forEach(r=>r.off());subs=[];st.live=false;$('mSim').classList.add('on');$('mLive').classList.remove('on');document.body.classList.remove('is-live');show('liveCard',false);
   $('camNote').textContent='Simülasyon: kaynakçı camı arkasından güneş. Canlı modda ESP32-CAM akışı burada görünecek.'}
@@ -619,13 +620,13 @@ function drawLive(){const c=cv;c.fillStyle='#050505';c.fillRect(0,0,320,240);if(
   else{c.fillStyle='#ccb';c.fillText('Güneş algılanamadı',10,228)}}
 // Takibi yürüten cihaz: yeni kare geldikçe komut üretir
 function runner(){if(!$('runner').checked)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
-  const s=sunPos(Date.now()),d=live.det,ref=live.durum||live.komut||{az:180},az0=+ref.az||180;let az,eg,src;
-  const test=$('testIsik').checked;
-  if(s.el<0.5&&!test){az=90;eg=SABIT_EGIM;src='gece'}
-  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=clamp(az0+CAMCFG.kazanc*d.dAz,AZ_OTO_MIN,AZ_OTO_MAX);eg=SABIT_EGIM;src='kamera'}
-  else if(test)return;
-  else{az=clamp(s.az,AZ_OTO_MIN,AZ_OTO_MAX);eg=SABIT_EGIM;src='hesap'}
-  live.sent=Date.now();db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:+eg.toFixed(2),t:firebase.database.ServerValue.TIMESTAMP})}
+  // motor hareket ederken çekilen kareleri yok say (aşırı dönmeyi önler)
+  if(live.kareT<live.sentAt+CAMCFG.bekle)return;
+  const s=sunPos(Date.now()),d=live.det,ref=live.durum||live.komut||{az:180},az0=+ref.az||180;let az,src;
+  if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=clamp(az0+CAMCFG.kazanc*d.dAz,AZ_OTO_MIN,AZ_OTO_MAX);src='kamera'}
+  else if(s.el>0.5){az=clamp(s.az,AZ_OTO_MIN,AZ_OTO_MAX);if(Math.abs(az-az0)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;src='hesap'}
+  else return;
+  live.sent=Date.now();live.sentAt=Date.now()+live.off;db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP})}
 const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP},extra)).then(()=>{$('kMsg').className='note ok';$('kMsg').textContent=`Komut gönderildi: ${mod} · ${$('mAz').value}° (${new Date().toLocaleTimeString('tr-TR')})`}).catch(e=>{$('kMsg').className='note bad';$('kMsg').textContent='Komut gönderilemedi: '+(e.code||e.message)+' · Giriş: '+(auth.currentUser&&auth.currentUser.email)})};
 document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>sendKomut(b.dataset.m)));
 ['mAz','mEg'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'O').textContent=$(id).value+'°'}));
