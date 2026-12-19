@@ -596,7 +596,7 @@ function startLive(){
   show('liveCard',true);cv.fillStyle='#050505';cv.fillRect(0,0,320,240);cv.fillStyle='#889';cv.font='13px Inter,sans-serif';cv.fillText('Kamera karesi bekleniyor…',86,124);$('camNote').textContent='ESP32-CAM\'dan gelen son kare. Yeşil artı: bulunan güneş.';
   const r=(p,f)=>{const ref=db.ref(p);ref.on('value',s=>f(s.val()),e=>$('conn').textContent='Okuma izni yok: '+e.code);subs.push(ref)};
   r('durum',d=>{live.durum=d;if(d){live.lastT=Date.now();if(d.az!=null)st.az=+d.az;if(d.egim!=null)st.tilt=+d.egim}});
-  r('komut',k=>{live.komut=k;const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
+  r('komut',k=>{live.komut=k;if(k&&!live.durum){if(k.az!=null)st.az=+k.az;if(k.egim!=null)st.tilt=+k.egim}const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
   r('kare',k=>{if(!k||!k.jpeg)return;const im=new Image();im.onload=()=>{live.img=im;live.kareT=k.t||Date.now();live.det=detect(im);drawLive();runner()};im.src='data:image/jpeg;base64,'+k.jpeg});
 }
 function stopLive(){subs.forEach(r=>r.off());subs=[];st.live=false;$('mSim').classList.add('on');$('mLive').classList.remove('on');document.body.classList.remove('is-live');show('liveCard',false);
@@ -616,8 +616,8 @@ function drawLive(){const c=cv;c.fillStyle='#050505';c.fillRect(0,0,320,240);if(
     c.fillStyle='#3f6';c.fillText(`yatay sapma: ${d.dAz.toFixed(1)}°`,10,228)}
   else{c.fillStyle='#ccb';c.fillText('Güneş algılanamadı',10,228)}}
 // Takibi yürüten cihaz: yeni kare geldikçe komut üretir
-function runner(){if(!$('runner').checked||!live.durum)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
-  const s=sunPos(Date.now()),d=live.det,az0=+live.durum.az||0,eg0=+live.durum.egim||0;let az,eg,src;
+function runner(){if(!$('runner').checked)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
+  const s=sunPos(Date.now()),d=live.det,ref=live.durum||live.komut||{az:180},az0=+ref.az||180;let az,eg,src;
   const test=$('testIsik').checked;
   if(s.el<0.5&&!test){az=90;eg=SABIT_EGIM;src='gece'}
   else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=(az0+CAMCFG.kazanc*d.dAz+360)%360;eg=SABIT_EGIM;src='kamera'}
