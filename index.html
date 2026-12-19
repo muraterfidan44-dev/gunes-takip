@@ -141,7 +141,7 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
       <p class="note" id="kMsg"></p>
       <div class="seg" role="group" aria-label="Takip modu"><button data-m="otomatik">Otomatik</button><button data-m="manuel">Manuel</button><button data-m="guvenli">Güvenli</button></div>
       <div id="manual" hidden>
-        <label class="rng">Azimut <input type="range" id="mAz" min="0" max="359" value="180"><output id="mAzO">180°</output></label>
+        <label class="rng">Azimut <input type="range" id="mAz" min="0" max="360" value="180"><output id="mAzO">180°</output></label>
         <input type="hidden" id="mEg" value="40"><span hidden id="mEgO"></span>
         <button class="btn" id="mSend">Konuma git</button>
       </div>
@@ -580,6 +580,7 @@ $('path').addEventListener('change',e=>{pathGrp.visible=e.target.checked});
 // --- Canlı mod: Firebase ---
 const FB={apiKey:"AIzaSyCnjz09Q3F9r-3Fe3n1wYY5TJiH4nCXb5U",authDomain:"gunes-takip-c923d.firebaseapp.com",databaseURL:"https://gunes-takip-c923d-default-rtdb.europe-west1.firebasedatabase.app",projectId:"gunes-takip-c923d",storageBucket:"gunes-takip-c923d.firebasestorage.app",messagingSenderId:"30788414279",appId:"1:30788414279:web:f840af0ec9821bb7367a62"};
 // Kamera ayarları: görüş açısı ve takılış yönü (ters çıkarsa işaretleri değiştirin)
+const AZ_OTO_MIN=30,AZ_OTO_MAX=330; // otomatik modda dönüş sınırı (kablo dolanmasın)
 const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:0.8,esik:200,kazanc:0.7};
 let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0};
 const show=(id,v)=>{$(id).hidden=!v};
@@ -621,9 +622,9 @@ function runner(){if(!$('runner').checked)return;const k=live.komut;if(k&&k.mod&
   const s=sunPos(Date.now()),d=live.det,ref=live.durum||live.komut||{az:180},az0=+ref.az||180;let az,eg,src;
   const test=$('testIsik').checked;
   if(s.el<0.5&&!test){az=90;eg=SABIT_EGIM;src='gece'}
-  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=(az0+CAMCFG.kazanc*d.dAz+360)%360;eg=SABIT_EGIM;src='kamera'}
+  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=clamp(az0+CAMCFG.kazanc*d.dAz,AZ_OTO_MIN,AZ_OTO_MAX);eg=SABIT_EGIM;src='kamera'}
   else if(test)return;
-  else{az=s.az;eg=SABIT_EGIM;src='hesap'}
+  else{az=clamp(s.az,AZ_OTO_MIN,AZ_OTO_MAX);eg=SABIT_EGIM;src='hesap'}
   live.sent=Date.now();db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:+eg.toFixed(2),t:firebase.database.ServerValue.TIMESTAMP})}
 const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP},extra)).then(()=>{$('kMsg').className='note ok';$('kMsg').textContent=`Komut gönderildi: ${mod} · ${$('mAz').value}° (${new Date().toLocaleTimeString('tr-TR')})`}).catch(e=>{$('kMsg').className='note bad';$('kMsg').textContent='Komut gönderilemedi: '+(e.code||e.message)+' · Giriş: '+(auth.currentUser&&auth.currentUser.email)})};
 document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>sendKomut(b.dataset.m)));
