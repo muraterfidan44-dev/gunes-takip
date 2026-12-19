@@ -118,11 +118,11 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
     </div>
     <div class="card">
       <h2>Konum</h2>
-      <div class="big"><div><small>Güneş yüksekliği</small><strong id="sEl">–</strong></div><div class="err"><small>Takip hatası</small><strong id="tErr">–</strong></div></div>
+      <div class="big"><div><small>Güneş yüksekliği</small><strong id="sEl">–</strong></div><div class="err"><small>Yatay takip hatası</small><strong id="tErr">–</strong></div></div>
       <dl>
         <dt>Güneş azimutu</dt><dd id="sAz">–</dd>
         <dt>Panel azimutu</dt><dd id="pAz">–</dd>
-        <dt>Panel eğimi</dt><dd id="pTilt">–</dd>
+        <dt>Panel eğimi (sabit)</dt><dd id="pTilt">–</dd>
         <dt>Takip kaynağı</dt><dd id="src">–</dd>
         <dt>Motor durumu</dt><dd id="mState">–</dd>
         <dt>Tahmini ışınım</dt><dd id="irr">–</dd>
@@ -141,10 +141,11 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
       <div class="seg" role="group" aria-label="Takip modu"><button data-m="otomatik">Otomatik</button><button data-m="manuel">Manuel</button><button data-m="guvenli">Güvenli</button></div>
       <div id="manual" hidden>
         <label class="rng">Azimut <input type="range" id="mAz" min="0" max="359" value="180"><output id="mAzO">180°</output></label>
-        <label class="rng">Eğim <input type="range" id="mEg" min="0" max="90" value="45"><output id="mEgO">45°</output></label>
+        <input type="hidden" id="mEg" value="40"><span hidden id="mEgO"></span>
         <button class="btn" id="mSend">Konuma git</button>
       </div>
       <label class="chk"><input type="checkbox" id="runner">Bu cihaz takibi yürütsün</label>
+      <label class="chk"><input type="checkbox" id="testIsik">Test: güneşi yok say, en parlak ışığı takip et</label>
       <p class="note">Görüntü işleme bu sayfada yapılır. Takibi yalnızca sistemin yanında sürekli açık duran bir cihaz yürütmeli.</p>
     </div>
   </aside>
@@ -170,6 +171,7 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
 <script>
 {
 const LAT=41.333,LON=36.27,TZ=3;
+const SABIT_EGIM=40; // tek eksen: panelin sabit eğimi (yataydan derece). Gerçek sistemle aynı yapın.
 const $=id=>document.getElementById(id);
 const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),S=Math.sin,C=Math.cos;
 const fmt=v=>v.toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})+'°';
@@ -467,12 +469,12 @@ function drawCam(sDir,el,blk){
   cv.beginPath();cv.arc(160,120,9,0,7);cv.stroke();cv.font='12px Inter,sans-serif';
   const f=n.dot(sDir);
   if(el<0||f<=0){cv.fillStyle='#889';cv.fillText('Güneş görünmüyor',112,200);return}
-  const ax=Math.atan2(sDir.dot(r),f),ay=Math.atan2(sDir.dot(u),f),fov=rad(25),x=160+ax/fov*160,y=120-ay/fov*160;
-  if(Math.abs(ax)>fov||Math.abs(ay)>fov*0.75){cv.fillStyle='#8fa';cv.fillText('Güneş kadraj dışında',108,200);return}
+  const ax=Math.atan2(sDir.dot(r),f),ay=Math.atan2(sDir.dot(u),f),fov=rad(35),x=160+ax/fov*160,y=120-ay/fov*160;
+  if(Math.abs(ax)>fov||Math.abs(ay)>fov*1.0){cv.fillStyle='#8fa';cv.fillText('Güneş kadraj dışında',108,200);return}
   const a=1-blk*0.85,rr=28+blk*30,g=cv.createRadialGradient(x,y,0,x,y,rr);
   g.addColorStop(0,`rgba(255,255,230,${a})`);g.addColorStop(0.3,`rgba(255,230,140,${0.9*a})`);g.addColorStop(1,'rgba(255,170,60,0)');
   cv.fillStyle=g;cv.beginPath();cv.arc(x,y,rr,0,7);cv.fill();
-  cv.fillStyle=blk>0.5?'#ccb':'#8fa';cv.fillText(blk>0.5?'Bulut: güneş algılanamıyor':`dx ${Math.round(x-160)} px  dy ${Math.round(120-y)} px`,10,228);
+  cv.fillStyle=blk>0.5?'#ccb':'#8fa';cv.fillText(blk>0.5?'Bulut: güneş algılanamıyor':`yatay sapma ${deg(ax).toFixed(1)}°`,10,228);
 }
 
 // --- Atmosfer ve ışık ---
@@ -542,7 +544,7 @@ function placeCam(){
 let lastUI=0;
 function update(dt,t){
   const ms=msFor(st.date,st.min),{sun:s,moon:mo}=astro(ms),sDir=dirOf(s.az,s.el),blk=blockedAt(ms);
-  const up=s.el>0.5,tA=up?s.az:90,tT=up?90-s.el:60;
+  const up=s.el>0.5,tA=up?s.az:90,tT=SABIT_EGIM;
   if(!st.live){[st.az,st.mvA]=motor(st.az,tA,st.mvA,25,dt);[st.tilt,st.mvT]=motor(st.tilt,tT,st.mvT,20,dt)}
   yaw.rotation.y=-rad(st.az);tilt.rotation.x=-rad(st.tilt);scene.updateMatrixWorld();
   atmos(s.el,sDir,mo,blk,dt);
@@ -551,7 +553,7 @@ function update(dt,t){
     $('hClock').textContent=hm(st.min);$('tOut').textContent=hm(st.min);
     $('sEl').textContent=fmt(s.el);$('sAz').textContent=`${fmt(s.az)} ${yon(s.az)}`;
     $('pAz').textContent=`${fmt(st.az)} ${yon(st.az)}`;$('pTilt').textContent=fmt(st.tilt);
-    $('tErr').textContent=up?fmt(deg(pDir.angleTo(sDir))):'—';
+    $('tErr').textContent=up?fmt(Math.abs(((s.az-st.az+540)%360)-180)):'—';
     const D=st.live&&live.durum,K=st.live&&live.komut;
     if(st.live){$('src').textContent=K?({kamera:'Kamera',hesap:'Hesaplanan konum',gece:'Gece konumu',site:'Site'}[K.kaynak]||'—'):'—';$('mState').textContent=K?({otomatik:'Otomatik',manuel:'Manuel',guvenli:'Güvenli konum'}[K.mod]||K.mod):'—'}
     else{$('src').textContent=!up?'Gece konumu':blk>0.5?'Hesaplanan konum':'Kamera';$('mState').textContent=st.mvA||st.mvT?'Dönüyor':up?'Hedefte':'Beklemede'}
@@ -577,7 +579,7 @@ $('path').addEventListener('change',e=>{pathGrp.visible=e.target.checked});
 // --- Canlı mod: Firebase ---
 const FB={apiKey:"AIzaSyCnjz09Q3F9r-3Fe3n1wYY5TJiH4nCXb5U",authDomain:"gunes-takip-c923d.firebaseapp.com",databaseURL:"https://gunes-takip-c923d-default-rtdb.europe-west1.firebasedatabase.app",projectId:"gunes-takip-c923d",storageBucket:"gunes-takip-c923d.firebasestorage.app",messagingSenderId:"30788414279",appId:"1:30788414279:web:f840af0ec9821bb7367a62"};
 // Kamera ayarları: görüş açısı ve takılış yönü (ters çıkarsa işaretleri değiştirin)
-const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:0.8,esik:200};
+const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:0.8,esik:200,kazanc:0.7};
 let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0};
 const show=(id,v)=>{$(id).hidden=!v};
 const fbReady=()=>{if(fb)return true;if(!window.firebase){$('lErr').textContent='Firebase yüklenemedi. Siteyi GitHub üzerinden açın.';return false}
@@ -611,16 +613,18 @@ function detect(im){px2.drawImage(im,0,0,160,120);const d=px2.getImageData(0,0,1
 function drawLive(){const c=cv;c.fillStyle='#050505';c.fillRect(0,0,320,240);if(live.img)c.drawImage(live.img,0,0,320,240);
   c.strokeStyle='rgba(0,168,98,.8)';c.lineWidth=1;c.beginPath();c.moveTo(160,0);c.lineTo(160,240);c.moveTo(0,120);c.lineTo(320,120);c.stroke();c.font='12px Inter,sans-serif';
   const d=live.det;if(d){const x=d.x*320,y=d.y*240;c.strokeStyle='#3f6';c.lineWidth=2;c.beginPath();c.moveTo(x-10,y);c.lineTo(x+10,y);c.moveTo(x,y-10);c.lineTo(x,y+10);c.stroke();
-    c.fillStyle='#3f6';c.fillText(`sapma: ${d.dAz.toFixed(1)}° yatay, ${d.dEl.toFixed(1)}° dikey`,10,228)}
+    c.fillStyle='#3f6';c.fillText(`yatay sapma: ${d.dAz.toFixed(1)}°`,10,228)}
   else{c.fillStyle='#ccb';c.fillText('Güneş algılanamadı',10,228)}}
 // Takibi yürüten cihaz: yeni kare geldikçe komut üretir
 function runner(){if(!$('runner').checked||!live.durum)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
   const s=sunPos(Date.now()),d=live.det,az0=+live.durum.az||0,eg0=+live.durum.egim||0;let az,eg,src;
-  if(s.el<0.5){az=90;eg=60;src='gece'}
-  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Math.abs(d.dEl)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=(az0+d.dAz+360)%360;eg=clamp(eg0-d.dEl,0,90);src='kamera'}
-  else{az=s.az;eg=clamp(90-s.el,0,90);src='hesap'}
+  const test=$('testIsik').checked;
+  if(s.el<0.5&&!test){az=90;eg=SABIT_EGIM;src='gece'}
+  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=(az0+CAMCFG.kazanc*d.dAz+360)%360;eg=SABIT_EGIM;src='kamera'}
+  else if(test)return;
+  else{az=s.az;eg=SABIT_EGIM;src='hesap'}
   live.sent=Date.now();db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:+eg.toFixed(2),t:firebase.database.ServerValue.TIMESTAMP})}
-const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:+(+$('mEg').value).toFixed(1),t:firebase.database.ServerValue.TIMESTAMP},extra)).catch(e=>$('conn').textContent='Komut gönderilemedi: '+e.code)};
+const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP},extra)).catch(e=>$('conn').textContent='Komut gönderilemedi: '+e.code)};
 document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>sendKomut(b.dataset.m)));
 ['mAz','mEg'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'O').textContent=$(id).value+'°'}));
 $('mSend').addEventListener('click',()=>sendKomut('manuel'));
