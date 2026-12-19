@@ -138,6 +138,7 @@ body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
     <div class="card" id="liveCard" hidden>
       <h2>Canlı kontrol</h2>
       <p class="note" id="conn">Bağlanıyor…</p>
+      <p class="note" id="kMsg"></p>
       <div class="seg" role="group" aria-label="Takip modu"><button data-m="otomatik">Otomatik</button><button data-m="manuel">Manuel</button><button data-m="guvenli">Güvenli</button></div>
       <div id="manual" hidden>
         <label class="rng">Azimut <input type="range" id="mAz" min="0" max="359" value="180"><output id="mAzO">180°</output></label>
@@ -624,7 +625,7 @@ function runner(){if(!$('runner').checked)return;const k=live.komut;if(k&&k.mod&
   else if(test)return;
   else{az=s.az;eg=SABIT_EGIM;src='hesap'}
   live.sent=Date.now();db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:+eg.toFixed(2),t:firebase.database.ServerValue.TIMESTAMP})}
-const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP},extra)).catch(e=>$('conn').textContent='Komut gönderilemedi: '+e.code)};
+const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:SABIT_EGIM,t:firebase.database.ServerValue.TIMESTAMP},extra)).then(()=>{$('kMsg').className='note ok';$('kMsg').textContent=`Komut gönderildi: ${mod} · ${$('mAz').value}° (${new Date().toLocaleTimeString('tr-TR')})`}).catch(e=>{$('kMsg').className='note bad';$('kMsg').textContent='Komut gönderilemedi: '+(e.code||e.message)+' · Giriş: '+(auth.currentUser&&auth.currentUser.email)})};
 document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>sendKomut(b.dataset.m)));
 ['mAz','mEg'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'O').textContent=$(id).value+'°'}));
 $('mSend').addEventListener('click',()=>sendKomut('manuel'));
