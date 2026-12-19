@@ -1,3 +1,7 @@
+<!doctype html>
+<html lang="tr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Güneş takip simülasyonu</title>
 <meta name="claude:search" content="Çift eksenli güneş takip sisteminin 3B simülasyonu. Samsun Atakum için seçilen tarih ve saatte güneşin ve ayın gökyüzündeki konumu hesaplanır, panel güneşe döner, gece-gündüz atmosferi ve bulutluluk değişir. Dışarıdan, etrafa bakış ve panel kamerası görünümleri, tarih, saat, hava durumu ve hızlandırma ayarları vardır; yanında simüle kamera görüntüsü ve açı değerleri bulunur. Solar tracker dijital ikizi, güneş yolu görselleştirmesi.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -7,6 +11,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e8f2ec);--mute:light-dark(#5b6660,#93a69b);--line:light-dark(#e3e8e5,#1c2e24);--acc:#00a862;--soft:light-dark(#eafaf2,#0d2117);--card:light-dark(#f6f8f7,#0c1a12)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 .pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 header{padding-block:22px 14px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
@@ -50,11 +55,28 @@ dt{color:var(--mute)}dd{margin:0;font:600 15px "Space Grotesk",sans-serif;text-a
 .err strong{color:var(--acc)}
 label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);min-height:32px}
 label.chk input{accent-color:var(--acc);width:18px;height:18px}
+.acct{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--mute)}
+.acct button,.ghost{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:none;color:var(--ink)}
+.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc);color:#fff}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0}
+.seg button{flex:1;font:500 14px Inter,sans-serif;min-height:42px;border:0;background:none;color:var(--ink)}.seg .on{background:var(--acc);color:#fff}
+.rng{display:grid;grid-template-columns:70px minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin:6px 0}.rng input{accent-color:var(--acc)}
+#manual .btn{width:100%;margin:6px 0 4px}
+.note.ok{color:var(--acc)}.note.bad{color:#d9534f}
+.login{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:10}
+.lbox{background:var(--bg);color:var(--ink);border-radius:14px;padding:20px;width:min(380px,100%);display:grid;gap:10px}
+.lbox h2{font:700 22px "Space Grotesk",sans-serif;margin:0}
+.lbox label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.lbox input{font:16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+.lerr{color:#d9534f;font-size:14px;margin:0;min-height:1.2em}.lrow{display:flex;gap:10px;justify-content:flex-end}
+body.is-live .ctrl,body.is-live .sub{opacity:.45;pointer-events:none}
 </style>
+</head><body>
 
 <header class="pad">
   <div><h1>Güneş takip simülasyonu</h1><p>Samsun, Atakum · 41,33° K, 36,27° D · Türkiye saati (UTC+3)</p></div>
-  <div class="mode" role="group" aria-label="Çalışma modu"><button class="on" id="mSim">Simülasyon</button><button id="mLive" disabled title="ESP32 verisi bağlanınca açılacak">Canlı (ESP)</button></div>
+  <div class="mode" role="group" aria-label="Çalışma modu"><button class="on" id="mSim">Simülasyon</button><button id="mLive">Canlı (ESP)</button></div>
+  <div class="acct"><span id="who"></span><button id="logout" hidden>Çıkış</button></div>
 </header>
 
 <main class="app pad">
@@ -104,18 +126,47 @@ label.chk input{accent-color:var(--acc);width:18px;height:18px}
         <dt>Takip kaynağı</dt><dd id="src">–</dd>
         <dt>Motor durumu</dt><dd id="mState">–</dd>
         <dt>Tahmini ışınım</dt><dd id="irr">–</dd>
+        <dt>Panel gücü</dt><dd id="pw">–</dd>
+        <dt>Gerilim · akım</dt><dd id="vi">–</dd>
+        <dt>Panel sıcaklığı</dt><dd id="tc">–</dd>
         <dt>Gün doğumu</dt><dd id="rise">–</dd>
         <dt>Gün batımı</dt><dd id="set">–</dd>
         <dt>Gün uzunluğu</dt><dd id="len">–</dd>
         <dt>Ay</dt><dd id="moon">–</dd>
       </dl>
     </div>
+    <div class="card" id="liveCard" hidden>
+      <h2>Canlı kontrol</h2>
+      <p class="note" id="conn">Bağlanıyor…</p>
+      <div class="seg" role="group" aria-label="Takip modu"><button data-m="otomatik">Otomatik</button><button data-m="manuel">Manuel</button><button data-m="guvenli">Güvenli</button></div>
+      <div id="manual" hidden>
+        <label class="rng">Azimut <input type="range" id="mAz" min="0" max="359" value="180"><output id="mAzO">180°</output></label>
+        <label class="rng">Eğim <input type="range" id="mEg" min="0" max="90" value="45"><output id="mEgO">45°</output></label>
+        <button class="btn" id="mSend">Konuma git</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="runner">Bu cihaz takibi yürütsün</label>
+      <p class="note">Görüntü işleme bu sayfada yapılır. Takibi yalnızca sistemin yanında sürekli açık duran bir cihaz yürütmeli.</p>
+    </div>
   </aside>
 </main>
+
+<div class="login" id="login" hidden>
+  <form id="lForm" class="lbox">
+    <h2>Canlı moda giriş</h2>
+    <p class="note">Canlı veri ve kontrol yalnızca yetkili kullanıcılara açık. Simülasyon herkese açık.</p>
+    <label>E-posta<input id="lMail" type="email" autocomplete="username" required></label>
+    <label>Şifre<input id="lPass" type="password" autocomplete="current-password" required></label>
+    <p class="lerr" id="lErr"></p>
+    <div class="lrow"><button type="button" id="lClose" class="ghost">Vazgeç</button><button id="lBtn" class="btn">Giriş yap</button></div>
+  </form>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 <script>
 {
 const LAT=41.333,LON=36.27,TZ=3;
@@ -144,7 +195,7 @@ const dirOf=(az,el)=>new THREE.Vector3(S(rad(az))*C(rad(el)),S(rad(el)),-C(rad(a
 
 // --- Durum ---
 const nowTR=()=>{const t=new Date(Date.now()+TZ*36e5);return{d:t.toISOString().slice(0,10),m:t.getUTCHours()*60+t.getUTCMinutes()+t.getUTCSeconds()/60}};
-const st={date:nowTR().d,min:600,play:true,speed:900,az:120,tilt:60,mvA:false,mvT:false,cover:0,view:'orbit'};
+const st={date:nowTR().d,min:600,play:true,speed:900,az:120,tilt:60,mvA:false,mvT:false,cover:0,view:'orbit',live:false};
 
 // --- Sahne ---
 const view=$('view');
@@ -492,7 +543,7 @@ let lastUI=0;
 function update(dt,t){
   const ms=msFor(st.date,st.min),{sun:s,moon:mo}=astro(ms),sDir=dirOf(s.az,s.el),blk=blockedAt(ms);
   const up=s.el>0.5,tA=up?s.az:90,tT=up?90-s.el:60;
-  [st.az,st.mvA]=motor(st.az,tA,st.mvA,25,dt);[st.tilt,st.mvT]=motor(st.tilt,tT,st.mvT,20,dt);
+  if(!st.live){[st.az,st.mvA]=motor(st.az,tA,st.mvA,25,dt);[st.tilt,st.mvT]=motor(st.tilt,tT,st.mvT,20,dt)}
   yaw.rotation.y=-rad(st.az);tilt.rotation.x=-rad(st.tilt);scene.updateMatrixWorld();
   atmos(s.el,sDir,mo,blk,dt);
   if(t-lastUI>90){lastUI=t;
@@ -501,12 +552,16 @@ function update(dt,t){
     $('sEl').textContent=fmt(s.el);$('sAz').textContent=`${fmt(s.az)} ${yon(s.az)}`;
     $('pAz').textContent=`${fmt(st.az)} ${yon(st.az)}`;$('pTilt').textContent=fmt(st.tilt);
     $('tErr').textContent=up?fmt(deg(pDir.angleTo(sDir))):'—';
-    $('src').textContent=!up?'Gece konumu':blk>0.5?'Hesaplanan konum':'Kamera';
-    $('mState').textContent=st.mvA||st.mvT?'Dönüyor':up?'Hedefte':'Beklemede';
+    const D=st.live&&live.durum,K=st.live&&live.komut;
+    if(st.live){$('src').textContent=K?({kamera:'Kamera',hesap:'Hesaplanan konum',gece:'Gece konumu',site:'Site'}[K.kaynak]||'—'):'—';$('mState').textContent=K?({otomatik:'Otomatik',manuel:'Manuel',guvenli:'Güvenli konum'}[K.mod]||K.mod):'—'}
+    else{$('src').textContent=!up?'Gece konumu':blk>0.5?'Hesaplanan konum':'Kamera';$('mState').textContent=st.mvA||st.mvT?'Dönüyor':up?'Hedefte':'Beklemede'}
+    const f1=v=>(+v).toLocaleString('tr-TR',{maximumFractionDigits:2});
+    if(st.live){$('pw').textContent=D&&D.guc!=null?f1(D.guc)+' W':'—';$('vi').textContent=D&&D.v!=null?`${f1(D.v)} V · ${f1(D.i)} A`:'—';$('tc').textContent=D&&D.sic!=null?f1(D.sic)+' °C':'—'}
+    else{$('pw').textContent=f1(ghi*0.0875*0.17*Math.max(0,C(pDir.angleTo(sDir))))+' W (tahmini)';$('vi').textContent='—';$('tc').textContent='—'}
     $('irr').textContent=Math.round(ghi)+' W/m²';
     $('moon').textContent=`%${Math.round(mo.k*100)} aydınlık · ${mo.el>0?'ufukta '+fmt(mo.el):'ufkun altında'}`;
     $('hWx').textContent=$('wx').selectedOptions[0].textContent;
-    drawCam(sDir,s.el,blk);}
+    if(!st.live)drawCam(sDir,s.el,blk);}
 }
 
 // --- Arayüz ---
@@ -519,15 +574,74 @@ $('play').addEventListener('click',()=>{st.play=!st.play;$('play').textContent=s
 $('now').addEventListener('click',()=>{const n=nowTR();st.date=n.d;st.min=n.m;st.speed=1;$('speed').value='1';setTime();dayInfo()});
 $('path').addEventListener('change',e=>{pathGrp.visible=e.target.checked});
 
-// İleride: ESP'den gelen gerçek açılar buraya verilecek
-window.canliDurum=(azimut,egim)=>{st.az=azimut;st.tilt=egim};
+// --- Canlı mod: Firebase ---
+const FB={apiKey:"AIzaSyCnjz09Q3F9r-3Fe3n1wYY5TJiH4nCXb5U",authDomain:"gunes-takip-c923d.firebaseapp.com",databaseURL:"https://gunes-takip-c923d-default-rtdb.europe-west1.firebasedatabase.app",projectId:"gunes-takip-c923d",storageBucket:"gunes-takip-c923d.firebasestorage.app",messagingSenderId:"30788414279",appId:"1:30788414279:web:f840af0ec9821bb7367a62"};
+// Kamera ayarları: görüş açısı ve takılış yönü (ters çıkarsa işaretleri değiştirin)
+const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:0.8,esik:200};
+let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0};
+const show=(id,v)=>{$(id).hidden=!v};
+const fbReady=()=>{if(fb)return true;if(!window.firebase){$('lErr').textContent='Firebase yüklenemedi. Siteyi GitHub üzerinden açın.';return false}
+  fb=firebase.initializeApp(FB);db=firebase.database();auth=firebase.auth();
+  auth.onAuthStateChanged(u=>{$('who').textContent=u?u.email:'';show('logout',!!u);if(u){show('login',false);startLive()}else if(st.live)stopLive()});return true};
+function setMode(live){
+  if(live&&!fbReady())return;
+  if(live&&!auth.currentUser){show('login',true);$('lMail').focus();return}
+  live?startLive():stopLive()}
+let subs=[];
+function startLive(){
+  if(st.live)return;st.live=true;st.play=false;st.cover=0;
+  $('mLive').classList.add('on');$('mSim').classList.remove('on');document.body.classList.add('is-live');
+  show('liveCard',true);$('camNote').textContent='ESP32-CAM\'dan gelen son kare. Yeşil artı: bulunan güneş.';
+  const r=(p,f)=>{const ref=db.ref(p);ref.on('value',s=>f(s.val()),e=>$('conn').textContent='Okuma izni yok: '+e.code);subs.push(ref)};
+  r('durum',d=>{live.durum=d;if(d){live.lastT=Date.now();if(d.az!=null)st.az=+d.az;if(d.egim!=null)st.tilt=+d.egim}});
+  r('komut',k=>{live.komut=k;const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
+  r('kare',k=>{if(!k||!k.jpeg)return;const im=new Image();im.onload=()=>{live.img=im;live.kareT=k.t||Date.now();live.det=detect(im);drawLive();runner()};im.src='data:image/jpeg;base64,'+k.jpeg});
+}
+function stopLive(){subs.forEach(r=>r.off());subs=[];st.live=false;$('mSim').classList.add('on');$('mLive').classList.remove('on');document.body.classList.remove('is-live');show('liveCard',false);
+  $('camNote').textContent='Simülasyon: kaynakçı camı arkasından güneş. Canlı modda ESP32-CAM akışı burada görünecek.'}
+
+// Görüntü işleme: en parlak bölgenin ağırlık merkezi
+const pc2=document.createElement('canvas');pc2.width=160;pc2.height=120;const px2=pc2.getContext('2d',{willReadFrequently:true});
+function detect(im){px2.drawImage(im,0,0,160,120);const d=px2.getImageData(0,0,160,120).data;let mx=0;
+  for(let i=0;i<d.length;i+=4){const v=d[i]*.3+d[i+1]*.59+d[i+2]*.11;if(v>mx)mx=v}
+  if(mx<CAMCFG.esik)return null;const th=mx*0.92;let sx=0,sy=0,n=0;
+  for(let y=0;y<120;y++)for(let x=0;x<160;x++){const i=(y*160+x)*4,v=d[i]*.3+d[i+1]*.59+d[i+2]*.11;if(v>=th){sx+=x;sy+=y;n++}}
+  if(n<3||n>160*120*0.15)return null;const cx=sx/n,cy=sy/n;
+  return{x:cx/160,y:cy/120,dAz:CAMCFG.sx*(cx-80)/80*CAMCFG.fovH/2,dEl:CAMCFG.sy*(60-cy)/60*CAMCFG.fovV/2}}
+function drawLive(){const c=cv;c.fillStyle='#050505';c.fillRect(0,0,320,240);if(live.img)c.drawImage(live.img,0,0,320,240);
+  c.strokeStyle='rgba(0,168,98,.8)';c.lineWidth=1;c.beginPath();c.moveTo(160,0);c.lineTo(160,240);c.moveTo(0,120);c.lineTo(320,120);c.stroke();c.font='12px Inter,sans-serif';
+  const d=live.det;if(d){const x=d.x*320,y=d.y*240;c.strokeStyle='#3f6';c.lineWidth=2;c.beginPath();c.moveTo(x-10,y);c.lineTo(x+10,y);c.moveTo(x,y-10);c.lineTo(x,y+10);c.stroke();
+    c.fillStyle='#3f6';c.fillText(`sapma: ${d.dAz.toFixed(1)}° yatay, ${d.dEl.toFixed(1)}° dikey`,10,228)}
+  else{c.fillStyle='#ccb';c.fillText('Güneş algılanamadı',10,228)}}
+// Takibi yürüten cihaz: yeni kare geldikçe komut üretir
+function runner(){if(!$('runner').checked||!live.durum)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
+  const s=sunPos(Date.now()),d=live.det,az0=+live.durum.az||0,eg0=+live.durum.egim||0;let az,eg,src;
+  if(s.el<0.5){az=90;eg=60;src='gece'}
+  else if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Math.abs(d.dEl)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=(az0+d.dAz+360)%360;eg=clamp(eg0-d.dEl,0,90);src='kamera'}
+  else{az=s.az;eg=clamp(90-s.el,0,90);src='hesap'}
+  live.sent=Date.now();db.ref('komut').set({mod:'otomatik',kaynak:src,az:+az.toFixed(2),egim:+eg.toFixed(2),t:firebase.database.ServerValue.TIMESTAMP})}
+const sendKomut=(mod,extra={})=>{if(!db)return;db.ref('komut').set(Object.assign({mod,kaynak:'site',az:+(+$('mAz').value).toFixed(1),egim:+(+$('mEg').value).toFixed(1),t:firebase.database.ServerValue.TIMESTAMP},extra)).catch(e=>$('conn').textContent='Komut gönderilemedi: '+e.code)};
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>sendKomut(b.dataset.m)));
+['mAz','mEg'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'O').textContent=$(id).value+'°'}));
+$('mSend').addEventListener('click',()=>sendKomut('manuel'));
+$('mSim').addEventListener('click',()=>setMode(false));$('mLive').addEventListener('click',()=>setMode(true));
+$('lForm').addEventListener('submit',e=>{e.preventDefault();if(!fbReady())return;$('lErr').textContent='';$('lBtn').disabled=true;
+  auth.signInWithEmailAndPassword($('lMail').value.trim(),$('lPass').value).then(()=>{$('lPass').value=''}).catch(()=>{$('lErr').textContent='E-posta veya şifre hatalı.'}).finally(()=>$('lBtn').disabled=false)});
+$('lClose').addEventListener('click',()=>show('login',false));
+$('logout').addEventListener('click',()=>{auth&&auth.signOut();stopLive()});
+setInterval(()=>{if(!st.live)return;const a=live.lastT?Math.round((Date.now()-live.lastT)/1000):null;
+  $('conn').textContent=a===null?'ESP verisi bekleniyor…':a<15?`Bağlı · son veri ${a} sn önce`:`Çevrimdışı · son veri ${a} sn önce`;
+  $('conn').className='note '+(a!==null&&a<15?'ok':'bad')},1000);
+
 
 setTime();dayInfo();
 let last=performance.now(),dayMark=st.date;
 const loop=t=>{const dt=Math.min(0.1,(t-last)/1000);last=t;
-  if(st.play){st.min+=dt*st.speed/60;if(st.min>=1440)st.min-=1440;$('time').value=Math.floor(st.min)}
+  if(st.live){const n=nowTR();if(n.d!==st.date){st.date=n.d;dayInfo()}st.min=n.m;$('time').value=Math.floor(st.min)}
+  else if(st.play){st.min+=dt*st.speed/60;if(st.min>=1440)st.min-=1440;$('time').value=Math.floor(st.min)}
   update(dt,t);placeCam();renderer.render(scene,cam);requestAnimationFrame(loop)};
 requestAnimationFrame(loop);
 setInterval(()=>{const mo=astro(msFor(st.date,st.min)).moon;drawMoon(mo.k,mo.wax)},5000);
 }
 </script>
+</body></html>
