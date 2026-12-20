@@ -546,6 +546,7 @@ let lastUI=0;
 function update(dt,t){
   const ms=msFor(st.date,st.min),{sun:s,moon:mo}=astro(ms),sDir=dirOf(s.az,s.el),blk=blockedAt(ms);
   const up=s.el>0.5,tA=up?s.az:90,tT=SABIT_EGIM;
+  if(st.live&&!live.durum)motorSim(dt);
   if(!st.live){[st.az,st.mvA]=motor(st.az,tA,st.mvA,25,dt);[st.tilt,st.mvT]=motor(st.tilt,tT,st.mvT,20,dt)}
   yaw.rotation.y=-rad(st.az);tilt.rotation.x=-rad(st.tilt);scene.updateMatrixWorld();
   atmos(s.el,sDir,mo,blk,dt);
@@ -556,7 +557,7 @@ function update(dt,t){
     $('pAz').textContent=`${fmt(st.az)} ${yon(st.az)}`;$('pTilt').textContent=fmt(st.tilt);
     $('tErr').textContent=up?fmt(Math.abs(((s.az-st.az+540)%360)-180)):'—';
     const D=st.live&&live.durum,K=st.live&&live.komut;
-    if(st.live){$('src').textContent=K?({kamera:'Kamera',hesap:'Hesaplanan konum',gece:'Gece konumu',site:'Site'}[K.kaynak]||'—'):'—';$('mState').textContent=K?({otomatik:'Otomatik',manuel:'Manuel',guvenli:'Güvenli konum'}[K.mod]||K.mod):'—'}
+    if(st.live){$('src').textContent=K?({kamera:'Kamera',hesap:'Hesaplanan konum',gece:'Gece konumu',site:'Site'}[K.kaynak]||'—'):'—';$('mState').textContent=(K?({otomatik:'Otomatik',manuel:'Manuel',guvenli:'Güvenli konum'}[K.mod]||K.mod):'—')+(live.m.hareket?' · dönüyor':'')}
     else{$('src').textContent=!up?'Gece konumu':blk>0.5?'Hesaplanan konum':'Kamera';$('mState').textContent=st.mvA||st.mvT?'Dönüyor':up?'Hedefte':'Beklemede'}
     const f1=v=>(+v).toLocaleString('tr-TR',{maximumFractionDigits:2});
     if(st.live){$('pw').textContent=D&&D.guc!=null?f1(D.guc)+' W':'—';$('vi').textContent=D&&D.v!=null?`${f1(D.v)} V · ${f1(D.i)} A`:'—';$('tc').textContent=D&&D.sic!=null?f1(D.sic)+' °C':'—'}
@@ -582,7 +583,20 @@ const FB={apiKey:"AIzaSyCnjz09Q3F9r-3Fe3n1wYY5TJiH4nCXb5U",authDomain:"gunes-tak
 // Kamera ayarları: görüş açısı ve takılış yönü (ters çıkarsa işaretleri değiştirin)
 const AZ_OTO_MIN=30,AZ_OTO_MAX=330; // otomatik modda dönüş sınırı (kablo dolanmasın)
 const CAMCFG={fovH:50,fovV:38,sx:1,sy:1,deadband:1.0,esik:200,kazanc:0.8,bekle:900};
-let fb=null,db=null,auth=null,live={durum:null,komut:null,lastT:0,img:null,det:null,sent:0,sentAt:0,off:0,kareT:0,fps:[]};
+// Arduino'daki motor ayarlarıyla AYNI olmalı (AccelStepper): 1600 adım/tur, setMaxSpeed 800, setAcceleration 400
+const MOTOR={adimTur:1600,maxHiz:800,ivme:400,gecikme:400}; // gecikme: site→Firebase→ESP→Arduino yaklaşık ms
+const M_VMAX=MOTOR.maxHiz*360/MOTOR.adimTur, M_IVME=MOTOR.ivme*360/MOTOR.adimTur; // °/sn, °/sn²
+// Canlı modda 3B modeli gerçek motorla aynı hız/ivme profiliyle döndürür
+function motorSim(dt){const m=live.m;if(m.hedef==null)return;
+  if(Date.now()<m.basla){m.hareket=true;return}
+  const e=m.hedef-st.az,yon=Math.sign(e);
+  if(Math.abs(e)<0.05&&Math.abs(m.v)<M_IVME*dt*2){if(m.hareket){m.hareket=false;m.bitis=Date.now()+live.off}st.az=m.hedef;m.v=0;return}
+  m.hareket=true;
+  if(Math.sign(m.v)===yon&&m.v*m.v/(2*M_IVME)>=Math.abs(e))m.v-=yon*M_IVME*dt;else m.v+=yon*M_IVME*dt;
+  m.v=clamp(m.v,-M_VMAX,M_VMAX);
+  const yeni=st.az+m.v*dt;
+  if((m.hedef-yeni)*yon<0&&Math.abs(m.v)<M_IVME*0.25){st.az=m.hedef;m.v=0}else st.az=yeni}
+let fb=null,db=null,auth=null,live={m:{hedef:null,v:0,basla:0,bitis:0,hareket:false},durum:null,komut:null,lastT:0,img:null,det:null,sent:0,sentAt:0,off:0,kareT:0,fps:[]};
 const show=(id,v)=>{$(id).hidden=!v};
 const fbReady=()=>{if(fb)return true;if(!window.firebase){$('lErr').textContent='Firebase yüklenemedi. Siteyi GitHub üzerinden açın.';return false}
   fb=firebase.initializeApp(FB);db=firebase.database();auth=firebase.auth();
@@ -599,10 +613,10 @@ function startLive(){
   const r=(p,f)=>{const ref=db.ref(p);ref.on('value',s=>f(s.val()),e=>$('conn').textContent='Okuma izni yok: '+e.code);subs.push(ref)};
   r('.info/serverTimeOffset',o=>{live.off=+o||0});
   r('durum',d=>{live.durum=d;if(d){live.lastT=Date.now();if(d.az!=null)st.az=+d.az;if(d.egim!=null)st.tilt=+d.egim}});
-  r('komut',k=>{live.komut=k;if(k&&!live.durum){if(k.az!=null)st.az=+k.az;if(k.egim!=null)st.tilt=+k.egim}const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
+  r('komut',k=>{live.komut=k;if(k&&!live.durum){if(k.az!=null){const h=+k.az;if(live.m.hedef==null){st.az=h;live.m.v=0}else if(h!==live.m.hedef)live.m.basla=Date.now()+MOTOR.gecikme;live.m.hedef=h}if(k.egim!=null)st.tilt=+k.egim}const m=k&&k.mod||'otomatik';document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));show('manual',m==='manuel')});
   r('kare',k=>{if(!k||!k.jpeg)return;const im=new Image();im.onload=()=>{live.img=im;live.kareT=k.t||(Date.now()+live.off);live.fps.push(Date.now());live.fps=live.fps.filter(x=>Date.now()-x<5000);$('fps').textContent=`Kamera: ${(live.fps.length/5).toFixed(1)} kare/sn`;live.det=detect(im);drawLive();runner()};im.src='data:image/jpeg;base64,'+k.jpeg});
 }
-function stopLive(){subs.forEach(r=>r.off());subs=[];st.live=false;$('mSim').classList.add('on');$('mLive').classList.remove('on');document.body.classList.remove('is-live');show('liveCard',false);
+function stopLive(){subs.forEach(r=>r.off());subs=[];st.live=false;live.m.hedef=null;live.m.v=0;live.m.hareket=false;$('mSim').classList.add('on');$('mLive').classList.remove('on');document.body.classList.remove('is-live');show('liveCard',false);
   $('camNote').textContent='Simülasyon: kaynakçı camı arkasından güneş. Canlı modda ESP32-CAM akışı burada görünecek.'}
 
 // Görüntü işleme: en parlak bölgenin ağırlık merkezi
@@ -622,6 +636,7 @@ function drawLive(){const c=cv;c.fillStyle='#050505';c.fillRect(0,0,320,240);if(
 function runner(){if(!$('runner').checked)return;const k=live.komut;if(k&&k.mod&&k.mod!=='otomatik')return;
   // motor hareket ederken çekilen kareleri yok say (aşırı dönmeyi önler)
   if(live.kareT<live.sentAt+CAMCFG.bekle)return;
+  if(live.m.hareket||live.kareT<live.m.bitis+250)return;
   const s=sunPos(Date.now()),d=live.det,ref=live.durum||live.komut||{az:180},az0=+ref.az||180;let az,src;
   if(d){if(Math.abs(d.dAz)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;az=clamp(az0+CAMCFG.kazanc*d.dAz,AZ_OTO_MIN,AZ_OTO_MAX);src='kamera'}
   else if(s.el>0.5){az=clamp(s.az,AZ_OTO_MIN,AZ_OTO_MAX);if(Math.abs(az-az0)<CAMCFG.deadband&&Date.now()-live.sent<30000)return;src='hesap'}
